@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Welleast Wallpaper</title>
+    <script>
+      // 首屏防闪烁：在 CSS/React 加载前，先按本地缓存的主题偏好（默认跟随系统）给 <html> 打上 .dark
+      (function () {
+        try {
+          var stored = window.localStorage.getItem("wewall.theme");
+          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var dark = stored === "dark" || (stored !== "light" && prefersDark);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.style.colorScheme = dark ? "dark" : "light";
+          root.style.backgroundColor = dark ? "#0a0a0a" : "#fafafa";
+        } catch (err) {
+          /* 本地存储不可用时交给 React 初始化 */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

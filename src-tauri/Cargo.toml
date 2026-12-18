@@ -1,0 +1,46 @@
+[package]
+name = "wewall"
+version = "1.0.9"
+description = "每日壁纸 WeWall — Tauri 2 桌面壁纸客户端"
+authors = ["imSoHot"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "wewall_lib"
+# 桌面端只需要 rlib（主 binary 通过它调用 run()）。
+# 原模板的 staticlib/cdylib 仅用于 iOS/Android 打包，会额外产出
+# 数百 MB 的 .lib/.dll 中间产物（debug 下单个 .lib 近 1 GB），这里去掉。
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+log = "0.4"
+thiserror = "2"
+base64 = "0.22"
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+] }
+winreg = "0.52"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

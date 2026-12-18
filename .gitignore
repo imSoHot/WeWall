@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+*.local
+src-tauri/target
+src-tauri/gen/schemas
+.DS_Store
+*.log
+
+# 构建产物（含备份的 exe）
+outputs/
+src-tauri/target/debug
+.shots/

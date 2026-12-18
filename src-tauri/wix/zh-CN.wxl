@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WeWall MSI 中文（简体）本地化：语言 2052，代码页 936（GBK） -->
+<WixLocalization Culture="zh-CN" Codepage="936" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+    <String Id="TauriLanguage" Overridable="yes">2052</String>
+    <String Id="TauriCodepage" Overridable="yes">936</String>
+    <String Id="DowngradeErrorMessage" Overridable="yes">已安装更新版本的 WeWall，无法安装旧版本。</String>
+    <String Id="InstallAppFeature" Overridable="yes">安装应用程序</String>
+</WixLocalization>

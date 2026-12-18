@@ -1,0 +1,269 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use reqwest::Client;
+
+use crate::error::AppError;
+use crate::models::WallpaperItem;
+
+/// 上游默认清单地址（必应每日壁纸归档生成的扁平 JSON）。
+pub const DEFAULT_CATALOG_URL: &str = "https://bing.wdbyte.com/images.json";
+
+/// 清单格式。`ArchiveIndex` 为 niumoo/bing-wallpaper 仓库的归档索引（Markdown 表格），
+/// 目前仅占位，待第二步接入。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogFormat {
+    WdbyteJson,
+    ArchiveIndex,
+}
+
+impl CatalogFormat {
+    pub fn detect(url: &str) -> Self {
+        if url.to_ascii_lowercase().ends_with(".json") {
+            Self::WdbyteJson
+        } else {
+            Self::ArchiveIndex
+        }
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct RawRecord {
+    #[serde(default)]
+    date: String,
+    #[serde(default)]
+    region: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    urlbase: Option<String>,
+    #[serde(default)]
+    desc: Option<String>,
+    #[serde(default)]
+    copyright: Option<String>,
+}
+
+/// 拉取清单：远端 -> 本地缓存 -> 内置降级数据，逐级回退。
+pub async fn load_catalog(
+    client: &Client,
+    cache_dir: &Path,
+    catalog_url: &str,
+    refresh: bool,
+) -> Result<Vec<WallpaperItem>, AppError> {
+    let cache_file = cache_dir.join("catalog.json");
+
+    if !refresh {
+        if let Ok(text) = tokio::fs::read_to_string(&cache_file).await {
+            if let Ok(items) = serde_json::from_str::<Vec<WallpaperItem>>(&text) {
+                if !items.is_empty() {
+                    return Ok(items);
+                }
+            }
+        }
+    }
+
+    match fetch_remote(client, catalog_url).await {
+        Ok(items) if !items.is_empty() => {
+            if let Ok(text) = serde_json::to_string(&items) {
+                let _ = tokio::fs::write(&cache_file, text).await;
+            }
+            Ok(items)
+        }
+        Ok(_) => Ok(mock_items()),
+        Err(err) => {
+            log::warn!("远端清单获取失败，尝试本地缓存：{err}");
+            if let Ok(text) = tokio::fs::read_to_string(&cache_file).await {
+                if let Ok(items) = serde_json::from_str::<Vec<WallpaperItem>>(&text) {
+                    if !items.is_empty() {
+                        return Ok(items);
+                    }
+                }
+            }
+            log::warn!("本地缓存不可用，回退到内置降级数据");
+            Ok(mock_items())
+        }
+    }
+}
+
+async fn fetch_remote(client: &Client, catalog_url: &str) -> Result<Vec<WallpaperItem>, AppError> {
+    match CatalogFormat::detect(catalog_url) {
+        CatalogFormat::WdbyteJson => {
+            let response = client.get(catalog_url).send().await?.error_for_status()?;
+            let text = response.text().await?;
+            parse_wdbyte_json(&text)
+        }
+        CatalogFormat::ArchiveIndex => {
+            let response = client.get(catalog_url).send().await?.error_for_status()?;
+            let text = response.text().await?;
+            parse_archive_index(&text, catalog_url)
+        }
+    }
+}
+
+/// 解析 wdbyte 扁平 JSON：过滤地区、按日期去重、按日期倒序。
+pub fn parse_wdbyte_json(text: &str) -> Result<Vec<WallpaperItem>, AppError> {
+    let records: Vec<RawRecord> = serde_json::from_str(text)?;
+    let mut by_date: BTreeMap<String, WallpaperItem> = BTreeMap::new();
+
+    for record in records {
+        if let Some(region) = record.region.as_deref() {
+            if !region.eq_ignore_ascii_case("zh-cn") {
+                continue;
+            }
+        }
+        let url = match record.url.or(record.urlbase) {
+            Some(value) if !value.trim().is_empty() => value,
+            _ => continue,
+        };
+        if record.date.trim().is_empty() {
+            continue;
+        }
+        let desc = record.desc.unwrap_or_default();
+        let (title, derived_copyright) = split_desc(&desc);
+        by_date.insert(
+            record.date.clone(),
+            WallpaperItem {
+                date: record.date,
+                title,
+                copyright: record
+                    .copyright
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or(derived_copyright),
+                url,
+                hd_url: None,
+                region: record.region,
+                local_path: None,
+            },
+        );
+    }
+
+    let mut items: Vec<WallpaperItem> = by_date.into_values().collect();
+    items.reverse();
+    if items.is_empty() {
+        return Err(AppError::Other("壁纸清单为空".to_string()));
+    }
+    Ok(items)
+}
+
+/// 预留：解析 niumoo/bing-wallpaper 的归档索引。
+///
+/// 该仓库把每日壁纸归档为 Markdown 表格（`| 日期 | 标题 | 图片 |`）与
+/// `picture/`、`zh-cn/` 目录下的按日期文件。接入时需要：
+/// 1. 按行切分 Markdown 表格并跳过表头；
+/// 2. 把相对路径补成 `https://raw.githubusercontent.com/...` 绝对地址；
+/// 3. 把标题与版权说明拆成 `title` / `copyright` 两个字段。
+pub fn parse_archive_index(text: &str, base_url: &str) -> Result<Vec<WallpaperItem>, AppError> {
+    let _ = (text, base_url);
+    Err(AppError::Other(
+        "归档索引（ArchiveIndex）解析尚未实现，当前请使用 .json 清单地址".to_string(),
+    ))
+}
+
+/// 把「标题 (© 版权)」拆成标题与版权两段。
+fn split_desc(desc: &str) -> (String, String) {
+    match desc.rfind("(©") {
+        Some(index) => (
+            desc[..index].trim().trim_end_matches(['，', ',']).trim().to_string(),
+            desc[index + 1..]
+                .trim_end_matches(|ch: char| ch == ')' || ch.is_whitespace())
+                .trim()
+                .to_string(),
+        ),
+        None => (desc.trim().to_string(), String::new()),
+    }
+}
+
+/// 确保图片已缓存到本地，返回本地路径；UHD 失败时回退到高清地址。
+pub async fn ensure_image_cached(
+    client: &Client,
+    cache_dir: &Path,
+    item: &WallpaperItem,
+) -> Result<PathBuf, AppError> {
+    if let Some(path) = &item.local_path {
+        return Ok(PathBuf::from(path));
+    }
+    let images_dir = cache_dir.join("images");
+    tokio::fs::create_dir_all(&images_dir).await?;
+
+    let path = images_dir.join(format!("{}.jpg", item.date));
+    if tokio::fs::metadata(&path)
+        .await
+        .map(|meta| meta.len() > 1024)
+        .unwrap_or(false)
+    {
+        return Ok(path);
+    }
+
+    let mut errors: Vec<String> = Vec::new();
+    let candidates = std::iter::once(item.url.as_str()).chain(item.hd_url.as_deref());
+    for url in candidates {
+        match download(client, url).await {
+            Ok(bytes) => {
+                tokio::fs::write(&path, &bytes).await?;
+                return Ok(path);
+            }
+            Err(err) => errors.push(format!("{url} -> {err}")),
+        }
+    }
+
+    Err(AppError::Other(format!(
+        "图片下载失败：{}",
+        errors.join("；")
+    )))
+}
+
+async fn download(client: &Client, url: &str) -> Result<Vec<u8>, AppError> {
+    let response = client.get(url).send().await?.error_for_status()?;
+    Ok(response.bytes().await?.to_vec())
+}
+
+/// 内置降级数据：远端与缓存都不可用时至少让界面可用。
+/// 两条记录均为真实存在的必应原图，便于离线联调合成链路。
+pub fn mock_items() -> Vec<WallpaperItem> {
+    vec![
+        WallpaperItem {
+            date: "2026-12-10".to_string(),
+            title: "黎明时分的黇鹿，柴郡，英格兰".to_string(),
+            copyright: "© Ben Hall/Nature Picture Library".to_string(),
+            url: "https://cn.bing.com/th?id=OHR.CheshireDeer_ZH-CN4262413621_UHD.jpg"
+                .to_string(),
+            hd_url: None,
+            region: Some("zh-cn".to_string()),
+            local_path: None,
+        },
+        WallpaperItem {
+            date: "2023-02-15".to_string(),
+            title: "河马妈妈和宝宝，乔贝国家公园，博茨瓦纳".to_string(),
+            copyright: "© jacobeukman/Getty Images".to_string(),
+            url: "https://cn.bing.com/th?id=OHR.HippoDayChobe_ZH-CN2883647954_UHD.jpg".to_string(),
+            hd_url: None,
+            region: Some("zh-cn".to_string()),
+            local_path: None,
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_title_and_copyright() {
+        let (title, copyright) = split_desc("河马妈妈和宝宝，博茨瓦纳 (© jacobeukman/Getty Images)");
+        assert_eq!(title, "河马妈妈和宝宝，博茨瓦纳");
+        assert_eq!(copyright, "© jacobeukman/Getty Images");
+    }
+
+    #[test]
+    fn parses_and_sorts_desc() {
+        let json = r#"[
+            {"date":"2023-02-15","region":"zh-cn","url":"https://a/1.jpg","desc":"A (© X)"},
+            {"date":"2026-12-10","region":"zh-cn","url":"https://a/2.jpg","desc":"B (© Y)"},
+            {"date":"2026-12-10","region":"en-us","url":"https://a/3.jpg","desc":"C (© Z)"}
+        ]"#;
+        let items = parse_wdbyte_json(json).unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].date, "2026-12-10");
+        assert_eq!(items[1].date, "2023-02-15");
+    }
+}

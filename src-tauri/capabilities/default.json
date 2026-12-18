@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口与设置窗口的默认能力：核心 API + 文件对话框 + 打开目录 + 同步原生窗口主题",
+  "windows": ["main", "settings"],
+  "permissions": ["core:default", "core:window:allow-set-theme", "dialog:default", "opener:default"]
+}

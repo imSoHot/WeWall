@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* 明暗主题的基础色板：由 <html class="dark"> 切换（useTheme / index.html 内联脚本负责） */
+  :root {
+    color-scheme: light;
+    --app-bg: #fafafa;
+    --app-fg: #262626;
+    --scrollbar-thumb: #d4d4d4;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --app-bg: #0a0a0a;
+    --app-fg: #e5e5e5;
+    --scrollbar-thumb: #404040;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--app-bg);
+    color: var(--app-fg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex h-8 items-center justify-center rounded-md border border-neutral-300 bg-white px-3 text-[12px] text-neutral-700 transition hover:border-neutral-400 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-700;
+  }
+
+  .btn-primary {
+    @apply inline-flex h-9 items-center justify-center rounded-md bg-sky-600 px-4 text-[12px] font-medium text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .btn-ghost {
+    @apply inline-flex h-8 items-center justify-center rounded-md border border-transparent px-2 text-[12px] text-neutral-500 transition hover:text-neutral-900 disabled:opacity-40 dark:text-neutral-400 dark:hover:text-neutral-200;
+  }
+
+  .input {
+    @apply rounded-md border border-neutral-300 bg-white px-2 text-[12px] text-neutral-800 outline-none focus:border-sky-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:focus:border-sky-600;
+  }
+}

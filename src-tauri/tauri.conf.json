@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WeWall",
+  "version": "1.0.9",
+  "identifier": "com.wewall.wallpaper",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Welleast Wallpaper",
+        "width": 1180,
+        "height": 720,
+        "minWidth": 960,
+        "minHeight": 560,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "shortDescription": "每日壁纸 WeWall",
+    "longDescription": "从必应每日壁纸归档拉取 4K 壁纸，叠加 LOGO 水印后应用到 Windows 桌面与锁屏。",
+    "windows": {
+      "wix": {
+          "template": "wix/main.wxs",
+          "upgradeCode": "D2CCFFF2-E9B3-420D-8436-B5EB2C45C004",
+          "language": {
+          "zh-CN": {
+            "localePath": "wix/zh-CN.wxl"
+          }
+        }
+      },
+      "nsis": {
+        "template": "nsis/installer.nsi"
+      }
+    }
+  }
+}
