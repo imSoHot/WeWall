@@ -11,9 +11,10 @@ import PreviewCanvas from "./components/PreviewCanvas";
 import SettingsPanel from "./components/SettingsPanel";
 import ThemeSwitch from "./components/ThemeSwitch";
 import WallpaperInfo from "./components/WallpaperInfo";
-import { DEFAULT_LOGO, FALLBACK_CATALOG, todayString } from "./constants";
+import { BUILTIN_WALLPAPER, DEFAULT_LOGO, FALLBACK_CATALOG, todayString } from "./constants";
 import { isThemeMode, useTheme } from "./hooks/useTheme";
 import { useWallpapers } from "./hooks/useWallpapers";
+import { useFitWindow } from "./hooks/useFitWindow";
 import { isTauriRuntime } from "./runtime";
 import type { AppSettings, LogoConfig } from "./types";
 
@@ -32,6 +33,21 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("准备就绪");
   const hydrated = useRef(false);
+  const builtin = localWallpaper === BUILTIN_WALLPAPER;
+  const [aspect, setAspect] = useState(16 / 9);
+  const fit = useFitWindow(aspect, Boolean(current));
+
+  useEffect(() => {
+    if (!builtin || !isTauriRuntime()) return;
+    let disposed = false;
+    const subscription = listen("wewall://builtin-theme-changed", () => {
+      if (!disposed) void refresh();
+    });
+    return () => {
+      disposed = true;
+      void subscription.then((unlisten) => unlisten());
+    };
+  }, [builtin, refresh]);
 
   // 独立设置窗口保存后同步主界面（托盘「设置」打开设置窗口，保存时发来最新设置）
   useEffect(() => {
@@ -132,7 +148,7 @@ export default function App() {
       const dataUrl = await api.readLogoDataUrl(selected);
       setLogoDataUrl(dataUrl);
       patchLogo({ logo_path: selected, enabled: true });
-      setStatus("已载入 LOGO，可在预览中拖动或缩放。");
+      setStatus("已载入 LOGO，可在预览中拖动位置。");
     } catch (err) {
       setStatus(`载入 LOGO 失败：${String(err)}`);
     }
@@ -142,19 +158,18 @@ export default function App() {
     patchLogo({
       x_ratio: DEFAULT_LOGO.x_ratio,
       y_ratio: DEFAULT_LOGO.y_ratio,
-      width_ratio: DEFAULT_LOGO.width_ratio,
     });
   }, [patchLogo]);
 
-  async function changeWallpaperSource(useLocal: boolean) {
+  async function changeWallpaperSource(source: "builtin" | "custom" | "bing") {
     setBusy(true);
     try {
-      const path = useLocal ? await open({
+      const path = source === "custom" ? await open({
         multiple: false,
         filters: [{ name: "壁纸图片", extensions: ["jpg", "jpeg", "png", "webp"] }],
       }) : null;
-      if (useLocal && typeof path !== "string") return;
-      const selected = typeof path === "string" ? path : null;
+      if (source === "custom" && typeof path !== "string") return;
+      const selected = source === "builtin" ? BUILTIN_WALLPAPER : typeof path === "string" ? path : null;
       await api.setLocalWallpaper(selected);
       setLocalWallpaper(selected);
       await refresh();
@@ -228,7 +243,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col bg-neutral-50 text-neutral-800 dark:bg-neutral-950 dark:text-neutral-200">
-      <header className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 dark:border-neutral-800">
+      <header ref={fit.header} className="flex shrink-0 flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 dark:border-neutral-800">
         {/* 工具栏贴左排布，主题切换固定在最右 */}
         {!localWallpaper ? <DateBar
           align="start"
@@ -240,7 +255,7 @@ export default function App() {
           onOlder={() => selectIndex(index + 1)}
           onNewer={() => selectIndex(index - 1)}
           onToday={() => {
-            if (!selectDate(todayString())) selectIndex(0);
+            if (!selectDate(todayString())) void refresh(true, true);
           }}
           onDateChange={handleDateChange}
           onRefresh={() => void refresh(true)}
@@ -253,15 +268,16 @@ export default function App() {
 
       <main className="flex min-h-0 flex-1">
         {/* 左列：预览图与信息栏同处一个舞台，预览按可用高度等比适配并紧贴顶部，多余高度留在底部而不是夹在组件之间 */}
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col p-4 pb-3">
+        <section ref={fit.preview} className="flex min-h-0 min-w-0 flex-1 flex-col p-4 pb-3">
           <PreviewCanvas
             item={current}
             logo={logo}
             logoDataUrl={logoDataUrl}
             disabled={busy}
             onLogoChange={patchLogo}
+            onAspectChange={setAspect}
             footer={
-              <div className="flex items-start justify-between gap-4">
+              <div ref={fit.info} className="flex items-start justify-between gap-4">
                 <WallpaperInfo item={current} total={items.length} index={index} />
                 {error ? (
                   <span className="shrink-0 rounded bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600 dark:text-amber-400">
@@ -274,16 +290,25 @@ export default function App() {
         </section>
 
         {/* 右列：设置卡片 + 停靠在底部的状态与操作区，整列高度被充分利用；宽度压缩给预览更多空间 */}
-        <aside className="flex w-[272px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-neutral-200 p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:border-neutral-800">
+        <aside className="w-[272px] shrink-0 overflow-y-auto border-l border-neutral-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden dark:border-neutral-800">
+          <div ref={fit.controls} className="flex flex-col gap-2 p-3">
           <div className="space-y-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={Boolean(localWallpaper)} disabled={busy || !isTauriRuntime()}
-                onChange={(event) => void changeWallpaperSource(event.currentTarget.checked)} />
-              使用本地壁纸
+            <label className="flex items-center justify-between gap-2 text-sm">
+              壁纸来源
+              <select className="input min-w-0" value={builtin ? "builtin" : localWallpaper ? "" : "bing"}
+                disabled={busy || !isTauriRuntime()}
+                onChange={(event) => void changeWallpaperSource(event.currentTarget.value as "builtin" | "bing")}>
+                <option value="" disabled hidden>选择图源</option>
+                <option value="builtin">内置壁纸</option>
+                <option value="bing">Bing 每日壁纸</option>
+              </select>
             </label>
+            <button type="button" className="btn w-full aria-pressed:border-sky-400 aria-pressed:bg-sky-50 aria-pressed:text-sky-800 dark:aria-pressed:bg-sky-950 dark:aria-pressed:text-sky-200"
+              disabled={busy || !isTauriRuntime()} aria-pressed={Boolean(localWallpaper && !builtin)}
+              onClick={() => void changeWallpaperSource("custom")}>
+              自选壁纸
+            </button>
             {localWallpaper && <>
-              <div className="truncate text-xs text-neutral-500" title={localWallpaper}>{localWallpaper.split(/[\\/]/).pop()}</div>
-              <button className="btn h-8" disabled={busy} onClick={() => void changeWallpaperSource(true)}>更换本地图片</button>
               <label className="flex items-center justify-between gap-2 text-xs">
                 应用位置
                 <select className="input min-w-0" value={localTarget} disabled={busy}
@@ -297,7 +322,6 @@ export default function App() {
           </div>
           <LogoSettings
             logo={logo}
-            logoDataUrl={logoDataUrl}
             busy={busy}
             onPatch={patchLogo}
             onPick={() => void pickLogo()}
@@ -319,6 +343,7 @@ export default function App() {
             onSaveOnly={() => void apply(true)}
             onApply={() => void apply(false)}
           />
+          </div>
         </aside>
       </main>
     </div>

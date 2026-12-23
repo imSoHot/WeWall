@@ -31,7 +31,22 @@ pub struct LogoConfig {
     pub logo_path: Option<String>,
     pub x_ratio: f64,
     pub y_ratio: f64,
+    #[serde(deserialize_with = "deserialize_logo_width")]
     pub width_ratio: f64,
+}
+
+fn deserialize_logo_width<'de, D>(deserializer: D) -> Result<f64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let width = f64::deserialize(deserializer)?;
+    Ok(if width < 0.25 {
+        0.20
+    } else if width > 0.35 {
+        0.40
+    } else {
+        0.30
+    })
 }
 
 impl Default for LogoConfig {
@@ -42,6 +57,22 @@ impl Default for LogoConfig {
             x_ratio: 0.85,
             y_ratio: 0.80,
             width_ratio: 0.30,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_logo_width_maps_to_nearest_preset() {
+        for (previous, preset) in [(0.05, 0.20), (0.20, 0.20), (0.31, 0.30), (0.40, 0.40), (0.80, 0.40)] {
+            let mut stored = serde_json::to_value(LogoConfig::default()).unwrap();
+            stored["width_ratio"] = serde_json::json!(previous);
+            let logo: LogoConfig = serde_json::from_value(stored).unwrap();
+            assert_eq!(logo.width_ratio, preset);
+            assert_eq!(logo.x_ratio, LogoConfig::default().x_ratio);
         }
     }
 }
@@ -89,8 +120,9 @@ pub struct AppSettings {
     pub catalog_url: String,
     #[serde(default)]
     pub local_wallpaper: Option<String>,
+    /// 最近一次自动应用到锁屏的当日壁纸日期。旧版仅记录执行日期，升级时需重新检查。
     #[serde(default)]
-    pub last_auto_lock_day: Option<String>,
+    pub last_auto_lock_wallpaper_date: Option<String>,
     /// 界面主题偏好：`system`（跟随系统颜色主题）/ `light`（明亮）/ `dark`（黑暗）。
     /// 后端只负责持久化，具体解析与切换由前端 `useTheme` 完成。
     #[serde(default = "default_theme")]
@@ -109,6 +141,8 @@ pub fn default_catalog_url() -> String {
     "https://bing.wdbyte.com/images.json".to_string()
 }
 
+pub const BUILTIN_WALLPAPER: &str = "builtin:system";
+
 pub fn default_theme() -> String {
     "system".to_string()
 }
@@ -121,8 +155,8 @@ impl Default for AppSettings {
             auto_start: true,
             auto_update: true,
             catalog_url: default_catalog_url(),
-            local_wallpaper: None,
-            last_auto_lock_day: None,
+            local_wallpaper: Some(BUILTIN_WALLPAPER.to_string()),
+            last_auto_lock_wallpaper_date: None,
             theme: default_theme(),
             last_applied_date: None,
             last_manual_date: None,

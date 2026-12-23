@@ -22,16 +22,16 @@ export default function WallpaperInfo({ item, total, index }: WallpaperInfoProps
           {item.title || "未命名壁纸"}
         </h2>
         <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-          必应壁纸
+          {item.local_path ? "本地壁纸" : "必应壁纸"}
         </span>
         <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
           {index + 1} / {total}
         </span>
       </div>
-      <p className="mt-1 text-[12px] leading-5 text-neutral-500 dark:text-neutral-400">
+      {!item.local_path && <p className="mt-1 text-[12px] leading-5 text-neutral-500 dark:text-neutral-400">
         发布日期 {item.date}
         {item.copyright ? ` · ${item.copyright}` : ""}
-      </p>
+      </p>}
     </div>
   );
 }

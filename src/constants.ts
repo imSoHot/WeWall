@@ -2,8 +2,7 @@ import type { LogoConfig } from "./types";
 
 export const OLDEST_DATE = "2023-02-01";
 export const FALLBACK_CATALOG = "https://bing.wdbyte.com/images.json";
-export const MIN_LOGO_WIDTH = 0.05;
-export const MAX_LOGO_WIDTH = 0.8;
+export const BUILTIN_WALLPAPER = "builtin:system";
 
 export const DEFAULT_LOGO: LogoConfig = {
   enabled: true,

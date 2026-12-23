@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, SyntheticEvent } from "react";
 
-import { MAX_LOGO_WIDTH, MIN_LOGO_WIDTH, clamp } from "../constants";
+import { DEFAULT_LOGO, clamp } from "../constants";
 import type { LogoConfig, WallpaperItem } from "../types";
 
-type Interaction = "idle" | "drag" | "resize";
+type Interaction = "idle" | "drag";
 
 /** 预览图与其下方信息栏（footer）之间的间距，与 footer 容器上的 mt-2.5 保持一致 */
 const FOOTER_GAP = 10;
@@ -15,6 +15,7 @@ interface PreviewCanvasProps {
   logoDataUrl: string | null;
   disabled?: boolean;
   onLogoChange: (patch: Partial<LogoConfig>) => void;
+  onAspectChange?: (aspect: number) => void;
   /** 紧贴预览图下方渲染的内容（壁纸信息等），参与尺寸计算，避免预览与信息之间出现空白 */
   footer?: ReactNode;
 }
@@ -25,6 +26,7 @@ export default function PreviewCanvas({
   logoDataUrl,
   disabled = false,
   onLogoChange,
+  onAspectChange,
   footer,
 }: PreviewCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -88,25 +90,11 @@ export default function PreviewCanvas({
     const handleMove = (event: PointerEvent) => {
       const rect = boxRef.current?.getBoundingClientRect();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
-      if (interaction === "drag") {
-        const next = clampLogo(
-          (event.clientX - rect.left) / rect.width,
-          (event.clientY - rect.top) / rect.height,
-        );
-        onLogoChange({ x_ratio: next.x, y_ratio: next.y });
-        return;
-      }
-      const centerX = rect.left + logo.x_ratio * rect.width;
-      const halfWidth = Math.abs(event.clientX - centerX);
-      const widthRatio = clamp((halfWidth * 2) / rect.width, MIN_LOGO_WIDTH, MAX_LOGO_WIDTH);
-      // 缩放后重新把中心夹回画面内（宽度变化会改变边界）
-      const hx = widthRatio / 2;
-      const hy = (widthRatio * canvasAspect) / markAspect / 2;
-      onLogoChange({
-        width_ratio: widthRatio,
-        x_ratio: clamp(logo.x_ratio, hx, 1 - hx),
-        y_ratio: clamp(logo.y_ratio, hy, 1 - hy),
-      });
+      const next = clampLogo(
+        (event.clientX - rect.left) / rect.width,
+        (event.clientY - rect.top) / rect.height,
+      );
+      onLogoChange({ x_ratio: next.x, y_ratio: next.y });
     };
     const handleUp = () => setInteraction("idle");
     window.addEventListener("pointermove", handleMove);
@@ -117,10 +105,13 @@ export default function PreviewCanvas({
       window.removeEventListener("pointerup", handleUp);
       window.removeEventListener("pointercancel", handleUp);
     };
-  }, [interaction, logo.x_ratio, logo.y_ratio, canvasAspect, markAspect, clampLogo, onLogoChange]);
+  }, [interaction, clampLogo, onLogoChange]);
 
   const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
     const image = event.currentTarget;
+    if (image.naturalWidth && image.naturalHeight) {
+      onAspectChange?.(image.naturalWidth / image.naturalHeight);
+    }
     setNatural({
       width: image.naturalWidth || 16,
       height: image.naturalHeight || 9,
@@ -164,21 +155,7 @@ export default function PreviewCanvas({
                 event.preventDefault();
                 setInteraction("drag");
               }}
-              onDoubleClick={() => onLogoChange({ x_ratio: 0.85, y_ratio: 0.86 })}
-              onWheel={(event) => {
-                const widthRatio = clamp(
-                  logo.width_ratio - event.deltaY * 0.0004,
-                  MIN_LOGO_WIDTH,
-                  MAX_LOGO_WIDTH,
-                );
-                const hx = widthRatio / 2;
-                const hy = (widthRatio * canvasAspect) / markAspect / 2;
-                onLogoChange({
-                  width_ratio: widthRatio,
-                  x_ratio: clamp(shown.x, hx, 1 - hx),
-                  y_ratio: clamp(shown.y, hy, 1 - hy),
-                });
-              }}
+              onDoubleClick={() => onLogoChange({ x_ratio: DEFAULT_LOGO.x_ratio, y_ratio: DEFAULT_LOGO.y_ratio })}
             >
               <img
                 src={logoDataUrl ?? undefined}
@@ -191,13 +168,6 @@ export default function PreviewCanvas({
                     height: event.currentTarget.naturalHeight || 0,
                   })
                 }
-              />
-              <span
-                className="absolute -bottom-1.5 -right-1.5 h-3 w-3 cursor-nwse-resize rounded-sm border border-white bg-sky-500"
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                  setInteraction("resize");
-                }}
               />
             </div>
           ) : null}

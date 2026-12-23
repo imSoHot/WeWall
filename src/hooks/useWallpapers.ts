@@ -12,15 +12,15 @@ export function useWallpapers() {
   const initialized = useRef(false);
   const request = useRef(0);
 
-  const refresh = useCallback(async (force = false) => {
+  const refresh = useCallback(async (force = false, goToToday = false) => {
     const id = ++request.current;
     setLoading(true);
-    setItems([]);
+    if (!force) setItems([]);
     try {
       const list = await getWallpapers(force);
       if (id !== request.current) return;
       setItems(list);
-      if (!initialized.current) {
+      if (!initialized.current || goToToday) {
         // 预加载默认定位当天壁纸；当天尚未被清单收录时退回最新一张
         const todayIndex = list.findIndex((item) => item.date === todayString());
         setIndex(todayIndex >= 0 ? todayIndex : 0);
@@ -39,6 +39,22 @@ export function useWallpapers() {
   useEffect(() => {
     void refresh(false);
   }, [refresh]);
+
+  useEffect(() => {
+    const latest = items[0];
+    if (loading || index !== 0 || !latest || latest.local_path) return;
+    const checkToday = () => {
+      if (document.visibilityState === "visible" && latest.date !== todayString()) {
+        void refresh(true, true);
+      }
+    };
+    window.addEventListener("focus", checkToday);
+    const timer = window.setInterval(checkToday, 15 * 60 * 1000);
+    return () => {
+      window.removeEventListener("focus", checkToday);
+      window.clearInterval(timer);
+    };
+  }, [index, items, loading, refresh]);
 
   const selectIndex = useCallback(
     (next: number) => {

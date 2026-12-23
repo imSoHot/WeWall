@@ -8,6 +8,9 @@ use crate::models::WallpaperItem;
 
 /// 上游默认清单地址（必应每日壁纸归档生成的扁平 JSON）。
 pub const DEFAULT_CATALOG_URL: &str = "https://bing.wdbyte.com/images.json";
+const BING_CN_ORIGIN: &str = "https://cn.bing.com";
+const BING_CN_FEED: &str =
+    "https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN";
 
 /// 清单格式。`ArchiveIndex` 为 niumoo/bing-wallpaper 仓库的归档索引（Markdown 表格），
 /// 目前仅占位，待第二步接入。
@@ -43,7 +46,20 @@ struct RawRecord {
     copyright: Option<String>,
 }
 
-/// 拉取清单：远端 -> 本地缓存 -> 内置降级数据，逐级回退。
+#[derive(serde::Deserialize)]
+struct BingFeed {
+    images: Vec<BingImage>,
+}
+
+#[derive(serde::Deserialize)]
+struct BingImage {
+    enddate: String,
+    url: String,
+    urlbase: String,
+    copyright: String,
+}
+
+/// 缓存含当天壁纸时可直接使用。默认归档缺少当天记录时查询 Bing 中国区。
 pub async fn load_catalog(
     client: &Client,
     cache_dir: &Path,
@@ -52,37 +68,80 @@ pub async fn load_catalog(
 ) -> Result<Vec<WallpaperItem>, AppError> {
     let cache_file = cache_dir.join("catalog.json");
 
-    if !refresh {
-        if let Ok(text) = tokio::fs::read_to_string(&cache_file).await {
-            if let Ok(items) = serde_json::from_str::<Vec<WallpaperItem>>(&text) {
-                if !items.is_empty() {
-                    return Ok(items);
-                }
-            }
-        }
+    let cached = tokio::fs::read_to_string(&cache_file)
+        .await
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<WallpaperItem>>(&text).ok())
+        .unwrap_or_default();
+    let today = crate::settings::today_string();
+    if !refresh && cached.iter().any(|item| item.date == today) {
+        return Ok(cached);
     }
 
-    match fetch_remote(client, catalog_url).await {
-        Ok(items) if !items.is_empty() => {
-            if let Ok(text) = serde_json::to_string(&items) {
-                let _ = tokio::fs::write(&cache_file, text).await;
-            }
-            Ok(items)
-        }
-        Ok(_) => Ok(mock_items()),
+    let mut items = match fetch_remote(client, catalog_url).await {
+        Ok(items) => items,
         Err(err) => {
-            log::warn!("远端清单获取失败，尝试本地缓存：{err}");
-            if let Ok(text) = tokio::fs::read_to_string(&cache_file).await {
-                if let Ok(items) = serde_json::from_str::<Vec<WallpaperItem>>(&text) {
-                    if !items.is_empty() {
-                        return Ok(items);
-                    }
-                }
+            log::warn!("远端清单获取失败：{err}");
+            Vec::new()
+        }
+    };
+    if catalog_url == DEFAULT_CATALOG_URL {
+        if !items.iter().any(|item| item.date == today) {
+            match fetch_bing_cn(client).await {
+                Ok(recent) => items.extend(recent),
+                Err(err) => log::warn!("Bing 中国区清单获取失败：{err}"),
             }
-            log::warn!("本地缓存不可用，回退到内置降级数据");
-            Ok(mock_items())
         }
     }
+    if items.is_empty() {
+        return Ok(if cached.is_empty() {
+            mock_items()
+        } else {
+            cached
+        });
+    }
+    if catalog_url == DEFAULT_CATALOG_URL {
+        let by_date: BTreeMap<_, _> = cached
+            .into_iter()
+            .chain(items)
+            .map(|item| (item.date.clone(), item))
+            .collect();
+        items = by_date.into_values().rev().collect();
+    }
+    if let Ok(text) = serde_json::to_string(&items) {
+        let _ = tokio::fs::write(&cache_file, text).await;
+    }
+    Ok(items)
+}
+
+async fn fetch_bing_cn(client: &Client) -> Result<Vec<WallpaperItem>, AppError> {
+    let response = client.get(BING_CN_FEED).send().await?.error_for_status()?;
+    parse_bing_cn(&response.text().await?)
+}
+
+fn parse_bing_cn(text: &str) -> Result<Vec<WallpaperItem>, AppError> {
+    let feed: BingFeed = serde_json::from_str(text)?;
+    Ok(feed
+        .images
+        .into_iter()
+        .filter_map(|image| {
+            // 中国区的 startdate 按 UTC 记录，16:00 UTC 对应 enddate 当天的北京时间零点。
+            let day = image.enddate;
+            if day.len() != 8 || !day.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            let (title, copyright) = split_desc(&image.copyright);
+            Some(WallpaperItem {
+                date: format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..]),
+                title,
+                copyright,
+                url: format!("{BING_CN_ORIGIN}{}_UHD.jpg", image.urlbase),
+                hd_url: Some(format!("{BING_CN_ORIGIN}{}", image.url)),
+                region: Some("zh-cn".to_string()),
+                local_path: None,
+            })
+        })
+        .collect())
 }
 
 async fn fetch_remote(client: &Client, catalog_url: &str) -> Result<Vec<WallpaperItem>, AppError> {
@@ -246,6 +305,29 @@ pub fn mock_items() -> Vec<WallpaperItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bing_cn_uses_china_release_date() {
+        let json = r#"{"images":[{
+            "startdate":"20261216",
+            "fullstartdate":"202612161600",
+            "enddate":"20261217",
+            "url":"/th?id=OHR.Train_ZH-CN_1920x1080.jpg",
+            "urlbase":"/th?id=OHR.Train_ZH-CN",
+            "copyright":"第一只见川桥梁 (© Getty Images)"
+        }]}"#;
+        let items = parse_bing_cn(json).unwrap();
+        assert_eq!(items[0].date, "2026-12-17");
+        assert_eq!(items[0].title, "第一只见川桥梁");
+        assert_eq!(
+            items[0].url,
+            "https://cn.bing.com/th?id=OHR.Train_ZH-CN_UHD.jpg"
+        );
+        assert_eq!(
+            items[0].hd_url.as_deref(),
+            Some("https://cn.bing.com/th?id=OHR.Train_ZH-CN_1920x1080.jpg")
+        );
+    }
 
     #[test]
     fn splits_title_and_copyright() {

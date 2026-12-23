@@ -11,7 +11,7 @@ mod windows_policy;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 pub fn run() {
     let mut app = tauri::Builder::default()
@@ -75,21 +75,30 @@ pub fn run() {
     app.run(|_, _| {});
 }
 
-/// 自动更新：启动 20 秒后先检查一次，之后每 4 小时检查一轮。
-///
-/// 每天最多成功自动应用一次，目标仅为锁屏。开关来自
-/// `AppSettings::auto_update`，每轮循环重新读取，用户随时切换即时生效。
+/// 启动 20 秒后首次检查。内置图源定期检测系统主题，其他图源每 4 小时重试。
 fn spawn_auto_update(app: tauri::AppHandle) {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     tauri::async_runtime::spawn(async move {
+        let mut previous_builtin = commands::builtin_wallpaper_name();
         tokio::time::sleep(Duration::from_secs(20)).await;
+        let mut last_check = None;
         loop {
-            let enabled = {
-                let state = app.state::<settings::AppState>();
-                state.settings().auto_update
-            };
-            if enabled {
+            let settings = app.state::<settings::AppState>().settings();
+            let source = (settings.local_wallpaper, settings.catalog_url);
+            let builtin = source.0.as_deref() == Some(models::BUILTIN_WALLPAPER);
+            let current_builtin = commands::builtin_wallpaper_name();
+            if builtin && current_builtin != previous_builtin {
+                let _ = app.emit("wewall://builtin-theme-changed", ());
+            }
+            previous_builtin = current_builtin;
+            let due = last_check.as_ref().map_or(true, |(previous, checked): &(_, Instant)| {
+                previous != &source || checked.elapsed() >= Duration::from_secs(4 * 60 * 60)
+            });
+            if !settings.auto_update {
+                last_check = None;
+            } else if builtin || due {
+                last_check = Some((source, Instant::now()));
                 match commands::auto_update_once(&app).await {
                     Ok(Some(result)) => {
                         eprintln!("自动更新已应用：{}", result.output_path);
@@ -98,7 +107,7 @@ fn spawn_auto_update(app: tauri::AppHandle) {
                     Err(err) => eprintln!("自动更新失败：{err}"),
                 }
             }
-            tokio::time::sleep(Duration::from_secs(4 * 60 * 60)).await;
+            tokio::time::sleep(Duration::from_secs(20)).await;
         }
     });
 }

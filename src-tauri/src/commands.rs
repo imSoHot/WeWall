@@ -52,6 +52,7 @@ pub async fn get_wallpapers(
     limit: Option<usize>,
 ) -> Result<Vec<WallpaperItem>, AppError> {
     if let Some(path) = state.settings().local_wallpaper {
+        let path = resolve_local_wallpaper(&state.cache_dir, &path)?;
         let mut item = local_item(path.clone());
         item.url = tauri::async_runtime::spawn_blocking(move || local_preview(&path))
             .await
@@ -72,6 +73,40 @@ pub async fn get_wallpapers(
         Some(count) => items.into_iter().take(count).collect(),
         None => items,
     })
+}
+
+fn resolve_local_wallpaper(cache_dir: &Path, source: &str) -> Result<String, AppError> {
+    if source != crate::models::BUILTIN_WALLPAPER {
+        return Ok(source.to_string());
+    }
+    let name = builtin_wallpaper_name();
+    let bytes: &[u8] = match name {
+        "merging_bubbles_1080p.jpg" => include_bytes!("../wallpapers/merging_bubbles_1080p.jpg"),
+        _ => include_bytes!("../wallpapers/windows_xp_1080p.jpg"),
+    };
+    let dir = cache_dir.join("builtin-wallpapers");
+    static ASSET_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ASSET_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(name);
+    if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
+        std::fs::write(&path, bytes)?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+pub(crate) fn builtin_wallpaper_name() -> &'static str {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let theme = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            .and_then(|key| key.get_value::<u32, _>("AppsUseLightTheme"));
+        if matches!(theme, Ok(0)) {
+            return "merging_bubbles_1080p.jpg";
+        }
+    }
+    "windows_xp_1080p.jpg"
 }
 
 fn local_item(path: String) -> WallpaperItem {
@@ -106,14 +141,14 @@ pub async fn set_local_wallpaper(
     path: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    if let Some(selected) = path.clone() {
+    if let Some(selected) = path.as_ref().filter(|path| path.as_str() != crate::models::BUILTIN_WALLPAPER).cloned() {
         tauri::async_runtime::spawn_blocking(move || local_preview(&selected))
             .await
             .map_err(|err| AppError::Other(err.to_string()))??;
     }
     let mut settings = state.settings();
     settings.local_wallpaper = path;
-    settings.last_auto_lock_day = None;
+    settings.last_auto_lock_wallpaper_date = None;
     state.update_settings(settings)
 }
 
@@ -211,7 +246,7 @@ pub async fn save_settings(
 ) -> Result<(), AppError> {
     let current = state.settings();
     settings.local_wallpaper = current.local_wallpaper;
-    settings.last_auto_lock_day = current.last_auto_lock_day;
+    settings.last_auto_lock_wallpaper_date = current.last_auto_lock_wallpaper_date;
     // `last_applied_date` / `last_manual_date` 只由后端维护，前端保存设置时不覆盖它们
     if settings.last_applied_date.is_none() {
         settings.last_applied_date = state.settings().last_applied_date;
@@ -253,7 +288,12 @@ pub(crate) async fn apply_with_state(
     options: ApplyOptions,
 ) -> Result<ApplyResult, AppError> {
     let source = fetcher::ensure_image_cached(client, cache_dir, &options.wallpaper).await?;
-    let prefix = if options.wallpaper.local_path.is_some() {
+    let prefix = if source.parent() == Some(cache_dir.join("builtin-wallpapers").as_path()) {
+        match source.file_name().and_then(|name| name.to_str()) {
+            Some("merging_bubbles_1080p.jpg") => "builtin-dark-",
+            _ => "builtin-light-",
+        }
+    } else if options.wallpaper.local_path.is_some() {
         "local-"
     } else {
         ""
@@ -349,7 +389,7 @@ async fn active_wallpaper(
     refresh: bool,
 ) -> Result<WallpaperItem, AppError> {
     if let Some(path) = &settings.local_wallpaper {
-        return Ok(local_item(path.clone()));
+        return Ok(local_item(resolve_local_wallpaper(cache_dir, path)?));
     }
     fetcher::load_catalog(client, cache_dir, &settings.catalog_url, refresh)
         .await?
@@ -369,8 +409,8 @@ pub(crate) async fn quick_switch(app: &AppHandle) -> Result<ApplyResult, AppErro
         ApplyOptions {
             wallpaper: latest,
             logo: settings.logo,
-            set_desktop: true,
-            set_lock_screen: settings.sync_lock_screen,
+            set_desktop: settings.local_wallpaper.as_deref() != Some(crate::models::BUILTIN_WALLPAPER),
+            set_lock_screen: settings.sync_lock_screen || settings.local_wallpaper.as_deref() == Some(crate::models::BUILTIN_WALLPAPER),
             output_path: None,
         },
     )
@@ -386,13 +426,23 @@ pub(crate) async fn quick_switch(app: &AppHandle) -> Result<ApplyResult, AppErro
 pub(crate) async fn auto_update_once(app: &AppHandle) -> Result<Option<ApplyResult>, AppError> {
     let (client, cache_dir, settings) = snapshot(app);
     let today = crate::settings::today_string();
+    let builtin = settings.local_wallpaper.as_deref() == Some(crate::models::BUILTIN_WALLPAPER);
+    let builtin_name = builtin.then(builtin_wallpaper_name);
+    let completed = if let Some(name) = builtin_name {
+        format!("{today}:{name}")
+    } else {
+        today.clone()
+    };
     if !settings.auto_update
         || settings.last_manual_date.as_deref() == Some(&today)
-        || settings.last_auto_lock_day.as_deref() == Some(&today)
+        || settings.last_auto_lock_wallpaper_date.as_deref() == Some(&completed)
     {
         return Ok(None);
     }
     let latest = active_wallpaper(&client, &cache_dir, &settings, true).await?;
+    if latest.date != today || builtin_name.is_some_and(|name| latest.title != name) {
+        return Ok(None);
+    }
     let state = app.state::<AppState>();
     let current = state.settings();
     if !current.auto_update
@@ -417,10 +467,11 @@ pub(crate) async fn auto_update_once(app: &AppHandle) -> Result<Option<ApplyResu
     .await?;
 
     let mut current = state.settings();
-    if current.local_wallpaper == settings.local_wallpaper
+    if result.applied_lock_screen
+        && current.local_wallpaper == settings.local_wallpaper
         && current.catalog_url == settings.catalog_url
     {
-        current.last_auto_lock_day = Some(today);
+        current.last_auto_lock_wallpaper_date = Some(completed);
         state.update_settings(current)?;
     }
     Ok(Some(result))
@@ -429,6 +480,33 @@ pub(crate) async fn auto_update_once(app: &AppHandle) -> Result<Option<ApplyResu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_settings_use_builtin_wallpaper_and_preserve_explicit_online_source() {
+        assert_eq!(
+            AppSettings::default().local_wallpaper.as_deref(),
+            Some(crate::models::BUILTIN_WALLPAPER)
+        );
+        let old: AppSettings = serde_json::from_str(r#"{"local_wallpaper":null}"#).unwrap();
+        assert_eq!(old.local_wallpaper, None);
+        for asset in [
+            include_bytes!("../wallpapers/windows_xp_1080p.jpg").as_slice(),
+            include_bytes!("../wallpapers/merging_bubbles_1080p.jpg").as_slice(),
+        ] {
+            let image = image::load_from_memory(asset).unwrap();
+            assert_eq!((image.width(), image.height()), (1920, 1080));
+        }
+    }
+
+    #[test]
+    fn legacy_settings_recheck_auto_lock_wallpaper() {
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"last_auto_lock_day":"2026-12-23","last_manual_date":"2026-12-22"}"#,
+        )
+        .unwrap();
+        assert_eq!(settings.last_auto_lock_wallpaper_date, None);
+        assert_eq!(settings.last_manual_date.as_deref(), Some("2026-12-22"));
+    }
 
     #[tokio::test]
     async fn local_wallpaper_preview_and_source_work_without_catalog() {
