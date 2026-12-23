@@ -1,8 +1,8 @@
-# Welleast Wallpaper · v1.0.9
+# Welleast Wallpaper · v1.0.12
 
-[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.9/WeWall_1.0.9_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.9)
+[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.12/WeWall_1.0.12_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.12)
 
-v1.0.9 在主界面显示版本号，并在托盘设置中提供 Windows 登录与电源选项。
+v1.0.12 内置随 Windows 明暗模式切换的壁纸，支持 Bing 每日壁纸和独立的「自选壁纸」入口，并将 LOGO 宽度简化为小、中、大三档。
 
 上游数据源参考 [niumoo/bing-wallpaper](https://github.com/niumoo/bing-wallpaper)：按日期归档必应每日 4K 壁纸的标题、版权说明与原图地址。
 客户端由旧的 C# WinForms（`../WE-BING桌面壁纸`）迁移为 **Tauri 2 + React + TypeScript + Tailwind CSS + Rust**。
@@ -19,7 +19,7 @@ v1.0.9 在主界面显示版本号，并在托盘设置中提供 Windows 登录�
 - **水印初始位置**：桌面统一右下角；锁屏按 Windows 版本自动判断——Windows 11 正下方居中、Windows 10 右下角
 - **一键生效**：设为 Windows 桌面壁纸，可选同时设置锁屏
 - **内置默认水印**：未自选 LOGO 时自动使用编译期嵌入的 `DefaultLogo.png`，首次运行释放到数据目录
-- **本地壁纸**：在主界面勾选「使用本地壁纸」，选择 JPG、PNG 或 WebP。预览、应用和自动更新均使用这张图片。取消勾选即可恢复在线图源。
+- **本地壁纸**：点击主界面的「自选壁纸」按钮选择 JPG、PNG 或 WebP。使用「壁纸来源」下拉框可切回内置壁纸或 Bing 每日壁纸。
 - **每日自动更新锁屏**：默认开启，启动 20 秒后首次检查。内置图源每 20 秒检查系统明暗模式，Bing 和自选图源每 4 小时检查。当天手动设置锁屏后，自动更新从次日起恢复。桌面壁纸由用户手动应用。
 - **安装残留清理**：启动时一次性清理历史安装器残留——存在 MSI 版安装时移除同名的旧 NSIS 卸载项与 uninstall.exe；当前为用户级安装时移除 HKLM 中版本更低的机器级 MSI 卸载项（避免两个安装包在「安装的应用」中各显示一条）；旧 WeWallpaper 1.0.2 客户端会被静默卸载并移除其开机自启项
 - **明暗主题**：顶栏三态切换「跟随系统 / 明亮 / 黑暗」；跟随系统时监听系统颜色主题变化并实时切换，偏好持久化到 `settings.json`，首屏无闪烁，Tauri 原生标题栏同步
@@ -28,7 +28,7 @@ v1.0.9 在主界面显示版本号，并在托盘设置中提供 Windows 登录�
 - **系统托盘**：右键菜单「打开主界面 / 设置 / 立即切换壁纸 / 退出」；「设置」打开独立设置窗口（外观主题、同时设置锁屏、自动更新、开机自启、清单地址，保存后主界面实时同步）；关闭主窗口最小化到托盘
 - **单实例**：`tauri-plugin-single-instance` 保证只运行一个进程、托盘区只有一个图标；再次双击快捷方式（或开机自启重复拉起）只会把已运行的主界面唤到前台
 - **开机自启**：写入 HKCU Run
-- **三级数据回退**：远端清单 → 本地缓存 → 内置降级数据
+- **Bing 清单回退**：默认归档不可用或缺少当天壁纸时查询 Bing 中国区，同时保留本地已缓存的历史记录。
 
 ---
 
