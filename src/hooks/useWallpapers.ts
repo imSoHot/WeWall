@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getWallpapers } from "../api";
-import { todayString } from "../constants";
+import { BUILTIN_WALLPAPER, todayString } from "../constants";
 import type { WallpaperItem } from "../types";
 
-export function useWallpapers() {
+export function useWallpapers(source: string | null | undefined, dark: boolean) {
   const [items, setItems] = useState<WallpaperItem[]>([]);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialized = useRef(false);
   const request = useRef(0);
+  const builtinDark = source === BUILTIN_WALLPAPER ? dark : undefined;
 
   const refresh = useCallback(async (force = false, goToToday = false) => {
     const id = ++request.current;
     setLoading(true);
     if (!force) setItems([]);
     try {
-      const list = await getWallpapers(force);
+      const list = await getWallpapers(force, undefined, builtinDark);
       if (id !== request.current) return;
       setItems(list);
       if (!initialized.current || goToToday) {
@@ -34,11 +35,11 @@ export function useWallpapers() {
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, []);
+  }, [builtinDark]);
 
   useEffect(() => {
-    void refresh(false);
-  }, [refresh]);
+    if (source !== undefined) void refresh(false);
+  }, [refresh, source]);
 
   useEffect(() => {
     const latest = items[0];

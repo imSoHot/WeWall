@@ -11,7 +11,7 @@ mod windows_policy;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 pub fn run() {
     let mut app = tauri::Builder::default()
@@ -80,18 +80,12 @@ fn spawn_auto_update(app: tauri::AppHandle) {
     use std::time::{Duration, Instant};
 
     tauri::async_runtime::spawn(async move {
-        let mut previous_builtin = commands::builtin_wallpaper_name();
         tokio::time::sleep(Duration::from_secs(20)).await;
         let mut last_check = None;
         loop {
             let settings = app.state::<settings::AppState>().settings();
             let source = (settings.local_wallpaper, settings.catalog_url);
             let builtin = source.0.as_deref() == Some(models::BUILTIN_WALLPAPER);
-            let current_builtin = commands::builtin_wallpaper_name();
-            if builtin && current_builtin != previous_builtin {
-                let _ = app.emit("wewall://builtin-theme-changed", ());
-            }
-            previous_builtin = current_builtin;
             let due = last_check.as_ref().map_or(true, |(previous, checked): &(_, Instant)| {
                 previous != &source || checked.elapsed() >= Duration::from_secs(4 * 60 * 60)
             });

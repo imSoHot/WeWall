@@ -50,11 +50,16 @@ pub async fn get_wallpapers(
     state: State<'_, AppState>,
     refresh: Option<bool>,
     limit: Option<usize>,
+    builtin_dark: Option<bool>,
 ) -> Result<Vec<WallpaperItem>, AppError> {
     if let Some(path) = state.settings().local_wallpaper {
-        let path = resolve_local_wallpaper(&state.cache_dir, &path)?;
-        let mut item = local_item(path.clone());
-        item.url = tauri::async_runtime::spawn_blocking(move || local_preview(&path))
+        let cache_dir = state.cache_dir.clone();
+        let item = tauri::async_runtime::spawn_blocking(move || {
+            let path = resolve_local_wallpaper(&cache_dir, &path, builtin_dark)?;
+            let mut item = local_item(path.clone());
+            item.url = local_preview(&path)?;
+            Ok::<_, AppError>(item)
+        })
             .await
             .map_err(|err| AppError::Other(err.to_string()))??;
         return Ok(vec![item]);
@@ -75,13 +80,24 @@ pub async fn get_wallpapers(
     })
 }
 
-fn resolve_local_wallpaper(cache_dir: &Path, source: &str) -> Result<String, AppError> {
+const LIGHT_WALLPAPER: &str = "windows_xp_1080p.jpg";
+const DARK_WALLPAPER: &str = "merging_bubbles_1080p.jpg";
+
+fn resolve_local_wallpaper(
+    cache_dir: &Path,
+    source: &str,
+    builtin_dark: Option<bool>,
+) -> Result<String, AppError> {
     if source != crate::models::BUILTIN_WALLPAPER {
         return Ok(source.to_string());
     }
-    let name = builtin_wallpaper_name();
+    let name = match builtin_dark {
+        Some(true) => DARK_WALLPAPER,
+        Some(false) => LIGHT_WALLPAPER,
+        None => builtin_wallpaper_name(),
+    };
     let bytes: &[u8] = match name {
-        "merging_bubbles_1080p.jpg" => include_bytes!("../wallpapers/merging_bubbles_1080p.jpg"),
+        DARK_WALLPAPER => include_bytes!("../wallpapers/merging_bubbles_1080p.jpg"),
         _ => include_bytes!("../wallpapers/windows_xp_1080p.jpg"),
     };
     let dir = cache_dir.join("builtin-wallpapers");
@@ -89,13 +105,13 @@ fn resolve_local_wallpaper(cache_dir: &Path, source: &str) -> Result<String, App
     let _guard = ASSET_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(name);
-    if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(bytes.len() as u64) {
+    if std::fs::read(&path).ok().as_deref() != Some(bytes) {
         std::fs::write(&path, bytes)?;
     }
     Ok(path.to_string_lossy().into_owned())
 }
 
-pub(crate) fn builtin_wallpaper_name() -> &'static str {
+fn builtin_wallpaper_name() -> &'static str {
     #[cfg(windows)]
     {
         use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -103,10 +119,10 @@ pub(crate) fn builtin_wallpaper_name() -> &'static str {
             .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
             .and_then(|key| key.get_value::<u32, _>("AppsUseLightTheme"));
         if matches!(theme, Ok(0)) {
-            return "merging_bubbles_1080p.jpg";
+            return DARK_WALLPAPER;
         }
     }
-    "windows_xp_1080p.jpg"
+    LIGHT_WALLPAPER
 }
 
 fn local_item(path: String) -> WallpaperItem {
@@ -288,9 +304,10 @@ pub(crate) async fn apply_with_state(
     options: ApplyOptions,
 ) -> Result<ApplyResult, AppError> {
     let source = fetcher::ensure_image_cached(client, cache_dir, &options.wallpaper).await?;
-    let prefix = if source.parent() == Some(cache_dir.join("builtin-wallpapers").as_path()) {
+    let builtin = source.parent() == Some(cache_dir.join("builtin-wallpapers").as_path());
+    let prefix = if builtin {
         match source.file_name().and_then(|name| name.to_str()) {
-            Some("merging_bubbles_1080p.jpg") => "builtin-dark-",
+            Some(DARK_WALLPAPER) => "builtin-dark-",
             _ => "builtin-light-",
         }
     } else if options.wallpaper.local_path.is_some() {
@@ -300,7 +317,8 @@ pub(crate) async fn apply_with_state(
     };
     let lock_only = options.set_lock_screen && !options.set_desktop;
     let suffix = if lock_only { "-auto" } else { "" };
-    let name = format!("{prefix}{}{suffix}", options.wallpaper.date);
+    let asset_version = if builtin { concat!(env!("CARGO_PKG_VERSION"), "-") } else { "" };
+    let name = format!("{prefix}{asset_version}{}{suffix}", options.wallpaper.date);
 
     let output = match options.output_path.as_deref().map(str::trim) {
         Some(path) if !path.is_empty() => PathBuf::from(path),
@@ -389,7 +407,7 @@ async fn active_wallpaper(
     refresh: bool,
 ) -> Result<WallpaperItem, AppError> {
     if let Some(path) = &settings.local_wallpaper {
-        return Ok(local_item(resolve_local_wallpaper(cache_dir, path)?));
+        return Ok(local_item(resolve_local_wallpaper(cache_dir, path, None)?));
     }
     fetcher::load_catalog(client, cache_dir, &settings.catalog_url, refresh)
         .await?
@@ -429,7 +447,7 @@ pub(crate) async fn auto_update_once(app: &AppHandle) -> Result<Option<ApplyResu
     let builtin = settings.local_wallpaper.as_deref() == Some(crate::models::BUILTIN_WALLPAPER);
     let builtin_name = builtin.then(builtin_wallpaper_name);
     let completed = if let Some(name) = builtin_name {
-        format!("{today}:{name}")
+        format!("{today}:{}:{name}", env!("CARGO_PKG_VERSION"))
     } else {
         today.clone()
     };
@@ -480,6 +498,22 @@ pub(crate) async fn auto_update_once(app: &AppHandle) -> Result<Option<ApplyResu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_preview_selects_each_theme_and_refreshes_cached_wallpaper() {
+        let cache = std::env::temp_dir().join(format!("wewall-builtin-preview-{}", std::process::id()));
+        let original = include_bytes!("../wallpapers/merging_bubbles_1080p.jpg");
+        let builtin_dir = cache.join("builtin-wallpapers");
+        std::fs::create_dir_all(&builtin_dir).unwrap();
+        std::fs::write(builtin_dir.join(DARK_WALLPAPER), vec![0; original.len()]).unwrap();
+        let builtin = crate::models::BUILTIN_WALLPAPER;
+        let dark = resolve_local_wallpaper(&cache, builtin, Some(true)).unwrap();
+        let light = resolve_local_wallpaper(&cache, builtin, Some(false)).unwrap();
+        assert!(Path::new(&dark).ends_with(DARK_WALLPAPER));
+        assert!(Path::new(&light).ends_with(LIGHT_WALLPAPER));
+        assert_eq!(std::fs::read(dark).unwrap(), original.as_slice());
+        assert_eq!(resolve_local_wallpaper(&cache, "custom.jpg", Some(true)).unwrap(), "custom.jpg");
+    }
 
     #[test]
     fn new_settings_use_builtin_wallpaper_and_preserve_explicit_online_source() {

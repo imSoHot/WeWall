@@ -11,8 +11,8 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
   return invoke<T>(command, args);
 }
 
-export function getWallpapers(refresh = false, limit?: number): Promise<WallpaperItem[]> {
-  return call<WallpaperItem[]>("get_wallpapers", { refresh, limit: limit ?? null });
+export function getWallpapers(refresh = false, limit?: number, builtinDark?: boolean): Promise<WallpaperItem[]> {
+  return call<WallpaperItem[]>("get_wallpapers", { refresh, limit: limit ?? null, builtinDark: builtinDark ?? null });
 }
 
 export function saveAndApplyWallpaper(options: ApplyOptions): Promise<ApplyResult> {

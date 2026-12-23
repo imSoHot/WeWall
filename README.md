@@ -1,8 +1,8 @@
-# Welleast Wallpaper · v1.0.12
+# Welleast Wallpaper · v1.0.13
 
-[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.12/WeWall_1.0.12_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.12)
+[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.13/WeWall_1.0.13_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.13)
 
-v1.0.12 内置随 Windows 明暗模式切换的壁纸，支持 Bing 每日壁纸和独立的「自选壁纸」入口，并将 LOGO 宽度简化为小、中、大三档。
+v1.0.13 的内置壁纸预览会随界面明暗模式切换，并更新了黑暗模式的气泡壁纸。
 
 上游数据源参考 [niumoo/bing-wallpaper](https://github.com/niumoo/bing-wallpaper)：按日期归档必应每日 4K 壁纸的标题、版权说明与原图地址。
 客户端由旧的 C# WinForms（`../WE-BING桌面壁纸`）迁移为 **Tauri 2 + React + TypeScript + Tailwind CSS + Rust**。
@@ -13,7 +13,7 @@ v1.0.12 内置随 Windows 明暗模式切换的壁纸，支持 Bing 每日壁纸
 
 ## 功能
 
-- **壁纸来源**：新安装默认使用内置锁屏壁纸。Windows 明亮模式使用 `windows_xp_1080p.jpg`，黑暗模式使用 `merging_bubbles_1080p.jpg`。可以切换到 Bing 每日壁纸或自选本地图片。Bing 默认定位当天，归档不可用时查询 Bing 中国区并保留已缓存的历史记录。
+- **壁纸来源**：新安装默认使用内置壁纸。预览随界面主题显示 `windows_xp_1080p.jpg`（明亮）或 `merging_bubbles_1080p.jpg`（黑暗）。选择「跟随系统」时，预览随 Windows 主题切换。也可使用 Bing 每日壁纸或自选本地图片。默认归档不可用时，Bing 图源改查 Bing 中国区并保留已缓存的历史记录。
 - **画布预览**：LOGO 可拖拽定位，双击可重置位置。宽度选小（20%）、中（30%）或大（40%）。本地壁纸手动应用时默认同时设置桌面和锁屏。
 - **水印合成**：按归一化比例叠加到原图，输出 JPEG；桌面与锁屏分别合成，位置互不影响
 - **水印初始位置**：桌面统一右下角；锁屏按 Windows 版本自动判断——Windows 11 正下方居中、Windows 10 右下角

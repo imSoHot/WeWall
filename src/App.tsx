@@ -19,8 +19,7 @@ import { isTauriRuntime } from "./runtime";
 import type { AppSettings, LogoConfig } from "./types";
 
 export default function App() {
-  const { items, index, current, loading, error, selectIndex, selectDate, refresh } = useWallpapers();
-  const { mode: themeMode, setMode: setThemeMode } = useTheme();
+  const { mode: themeMode, resolved, setMode: setThemeMode } = useTheme();
 
   const [logo, setLogo] = useState<LogoConfig>(DEFAULT_LOGO);
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -28,26 +27,16 @@ export default function App() {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [autoStart, setAutoStart] = useState(true);
   const [catalogUrl, setCatalogUrl] = useState(FALLBACK_CATALOG);
-  const [localWallpaper, setLocalWallpaper] = useState<string | null>(null);
+  const [localWallpaper, setLocalWallpaper] = useState<string | null>();
   const [localTarget, setLocalTarget] = useState("both");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("准备就绪");
   const hydrated = useRef(false);
   const builtin = localWallpaper === BUILTIN_WALLPAPER;
+  const { items, index, current, loading, error, selectIndex, selectDate, refresh } =
+    useWallpapers(localWallpaper, resolved === "dark");
   const [aspect, setAspect] = useState(16 / 9);
   const fit = useFitWindow(aspect, Boolean(current));
-
-  useEffect(() => {
-    if (!builtin || !isTauriRuntime()) return;
-    let disposed = false;
-    const subscription = listen("wewall://builtin-theme-changed", () => {
-      if (!disposed) void refresh();
-    });
-    return () => {
-      disposed = true;
-      void subscription.then((unlisten) => unlisten());
-    };
-  }, [builtin, refresh]);
 
   // 独立设置窗口保存后同步主界面（托盘「设置」打开设置窗口，保存时发来最新设置）
   useEffect(() => {
@@ -104,7 +93,10 @@ export default function App() {
         const registered = await api.getAutoStart();
         if (!cancelled) setAutoStart(registered);
       } catch (err) {
-        if (!cancelled) setStatus(`读取设置失败：${String(err)}`);
+        if (!cancelled) {
+          setLocalWallpaper((source) => source ?? null);
+          setStatus(`读取设置失败：${String(err)}`);
+        }
       } finally {
         hydrated.current = true;
       }
@@ -172,7 +164,7 @@ export default function App() {
       const selected = source === "builtin" ? BUILTIN_WALLPAPER : typeof path === "string" ? path : null;
       await api.setLocalWallpaper(selected);
       setLocalWallpaper(selected);
-      await refresh();
+      if (selected === localWallpaper) await refresh();
       setStatus(selected ? "已使用本地壁纸。" : "已切换到在线图源。");
     } catch (err) {
       setStatus(`切换图源失败：${String(err)}`);
