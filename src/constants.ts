@@ -7,9 +7,9 @@ export const BUILTIN_WALLPAPER = "builtin:system";
 export const DEFAULT_LOGO: LogoConfig = {
   enabled: true,
   logo_path: null,
-  // 桌面水印初始位置：右下角（x/y 为 LOGO 中心点；锁屏的初始位置由 Rust 按 Windows 版本决定）
-  x_ratio: 0.85,
-  y_ratio: 0.80,
+  // 桌面水印初始位置：右下角、四周留出空白（x/y 为 LOGO 中心点；锁屏的初始位置由 Rust 按 Windows 版本决定）
+  x_ratio: 0.80,
+  y_ratio: 0.84,
   width_ratio: 0.3,
 };
 

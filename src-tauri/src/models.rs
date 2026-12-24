@@ -49,13 +49,33 @@ where
     })
 }
 
+impl LogoConfig {
+    /// 旧版默认位置包括 `(0.85, 0.80)`（≤1.0.13 早期）与 `(0.85, 0.89)`（1.0.13 贴边默认）。
+    /// 用户从未拖动过 LOGO（仍是上述旧默认值之一）时，升级后迁移到新的默认位置；
+    /// 已自定义的位置保持不变。返回是否发生了迁移。
+    pub fn migrate_legacy_default(&mut self) -> bool {
+        const LEGACY_DEFAULTS: [(f64, f64); 2] = [(0.85, 0.80), (0.85, 0.89)];
+        if LEGACY_DEFAULTS
+            .iter()
+            .any(|(x, y)| (self.x_ratio - x).abs() < 1e-6 && (self.y_ratio - y).abs() < 1e-6)
+        {
+            let default = Self::default();
+            self.x_ratio = default.x_ratio;
+            self.y_ratio = default.y_ratio;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 impl Default for LogoConfig {
     fn default() -> Self {
         Self {
             enabled: true,
             logo_path: None,
-            x_ratio: 0.85,
-            y_ratio: 0.80,
+            x_ratio: 0.80,
+            y_ratio: 0.84,
             width_ratio: 0.30,
         }
     }
@@ -74,6 +94,30 @@ mod tests {
             assert_eq!(logo.width_ratio, preset);
             assert_eq!(logo.x_ratio, LogoConfig::default().x_ratio);
         }
+    }
+
+    #[test]
+    fn legacy_default_logo_position_migrates_to_new_default() {
+        let default = LogoConfig::default();
+        for (x, y) in [(0.85, 0.80), (0.85, 0.89)] {
+            let mut logo = LogoConfig {
+                x_ratio: x,
+                y_ratio: y,
+                ..default.clone()
+            };
+            assert!(logo.migrate_legacy_default());
+            assert_eq!((logo.x_ratio, logo.y_ratio), (default.x_ratio, default.y_ratio));
+            // 已是新默认值时不重复迁移
+            assert!(!logo.migrate_legacy_default());
+        }
+
+        let mut custom = LogoConfig {
+            x_ratio: 0.6,
+            y_ratio: 0.7,
+            ..default
+        };
+        assert!(!custom.migrate_legacy_default());
+        assert_eq!((custom.x_ratio, custom.y_ratio), (0.6, 0.7));
     }
 }
 

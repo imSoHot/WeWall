@@ -4,9 +4,9 @@ use crate::error::AppError;
 
 /// 水印初始位置常量（x/y 为 LOGO 中心点归一化坐标，与前端 `DEFAULT_LOGO` 保持一致）。
 #[cfg(target_os = "windows")]
-pub const LOGO_POS_RIGHT_BOTTOM: (f64, f64) = (0.85, 0.80);
+pub const LOGO_POS_RIGHT_BOTTOM: (f64, f64) = (0.80, 0.84);
 #[cfg(target_os = "windows")]
-pub const LOGO_POS_CENTER_BOTTOM: (f64, f64) = (0.5, 0.86);
+pub const LOGO_POS_CENTER_BOTTOM: (f64, f64) = (0.5, 0.84);
 
 /// 锁屏水印初始位置按 Windows 版本自动判断：
 /// Windows 11（内部版本号 >= 22000）默认正下方居中，Windows 10 默认右下角。
@@ -32,7 +32,7 @@ fn windows_build_number() -> Option<u32> {
 /// 非 Windows 平台的锁屏水印初始位置（stub，与桌面右下角默认一致）。
 #[cfg(not(target_os = "windows"))]
 pub fn lock_logo_position() -> (f64, f64) {
-    (0.85, 0.80)
+    (0.80, 0.84)
 }
 
 pub fn primary_screen_size() -> Option<(u32, u32)> {

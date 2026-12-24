@@ -17,7 +17,7 @@ pub struct ComposeResult {
 /// 坐标语义与前端画布严格一致：
 /// - `x_ratio` / `y_ratio` 是 LOGO **中心点**在画布中的归一化坐标；
 /// - `width_ratio` 是 LOGO 宽度占画布宽度的比例；
-/// - 越界时会夹紧到画布内，避免 LOGO 被裁切。
+/// - 越界时按 LOGO 可见像素范围夹紧到画布内（透明留白允许超出画布），避免水印主体被裁切。
 pub fn compose(source: &Path, output: &Path, logo: &LogoConfig, screen: Option<(u32, u32)>) -> Result<ComposeResult, AppError> {
     let mut base = image::open(source)?;
     if let Some((width, height)) = screen {
@@ -67,6 +67,31 @@ pub fn compose(source: &Path, output: &Path, logo: &LogoConfig, screen: Option<(
     })
 }
 
+/// 返回 LOGO 非透明像素的包围盒（像素坐标，`x1`/`y1` 为开区间）。
+/// 全透明图片退回整张图，避免出现空区间。
+fn visible_bounds(mark: &RgbaImage) -> (u32, u32, u32, u32) {
+    let (width, height) = mark.dimensions();
+    let mut min_x = width;
+    let mut min_y = height;
+    let mut max_x = 0;
+    let mut max_y = 0;
+    let mut has_visible = false;
+    for (x, y, pixel) in mark.enumerate_pixels() {
+        if pixel[3] > 0 {
+            has_visible = true;
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x + 1);
+            max_y = max_y.max(y + 1);
+        }
+    }
+    if has_visible {
+        (min_x, min_y, max_x, max_y)
+    } else {
+        (0, 0, width, height)
+    }
+}
+
 fn overlay_logo(canvas: &mut RgbaImage, mark: &RgbaImage, logo: &LogoConfig) {
     let canvas_width = canvas.width() as i64;
     let canvas_height = canvas.height() as i64;
@@ -85,12 +110,24 @@ fn overlay_logo(canvas: &mut RgbaImage, mark: &RgbaImage, logo: &LogoConfig) {
 
     let resized = image::imageops::resize(mark, target_width, target_height, FilterType::Lanczos3);
 
+    // 透明留白不参与边界约束：只要可见像素留在画布内，整张 LOGO 图允许越过画布底边/右边，
+    // 这样带透明边距的 LOGO 才能真正贴边，且不会裁到水印主体。
+    let (bx0, by0, bx1, by1) = visible_bounds(mark);
+    let scale_x = target_width as f64 / mark.width() as f64;
+    let scale_y = target_height as f64 / mark.height() as f64;
+    let visible_left = (bx0 as f64 * scale_x).round() as i64;
+    let visible_right = (bx1 as f64 * scale_x).round() as i64;
+    let visible_top = (by0 as f64 * scale_y).round() as i64;
+    let visible_bottom = (by1 as f64 * scale_y).round() as i64;
+
     let center_x = (canvas_width as f64 * logo.x_ratio.clamp(0.0, 1.0)).round() as i64;
     let center_y = (canvas_height as f64 * logo.y_ratio.clamp(0.0, 1.0)).round() as i64;
-    let left = (center_x - target_width as i64 / 2)
-        .clamp(0, (canvas_width - target_width as i64).max(0));
-    let top = (center_y - target_height as i64 / 2)
-        .clamp(0, (canvas_height - target_height as i64).max(0));
+    let min_left = -visible_left;
+    let max_left = (canvas_width - visible_right).max(min_left);
+    let min_top = -visible_top;
+    let max_top = (canvas_height - visible_bottom).max(min_top);
+    let left = (center_x - target_width as i64 / 2).clamp(min_left, max_left);
+    let top = (center_y - target_height as i64 / 2).clamp(min_top, max_top);
 
     image::imageops::overlay(canvas, &resized, left, top);
 }
@@ -140,6 +177,34 @@ mod tests {
         assert_eq!(canvas.get_pixel(600, 400), &Rgba([0, 255, 0, 255]));
         assert_eq!(canvas.get_pixel(799, 599), &Rgba([0, 255, 0, 255]));
         assert_eq!(canvas.get_pixel(599, 400), &Rgba([0, 0, 0, 255]));
+    }
+
+    #[test]
+    fn overlay_allows_transparent_margins_below_canvas() {
+        let mut canvas = solid(800, 600, Rgba([0, 0, 0, 255]));
+        // 100x100 的 LOGO，仅中间 100x20 行不透明，上下各 40px 完全透明
+        let mut mark = RgbaImage::from_pixel(100, 100, Rgba([0, 0, 0, 0]));
+        for y in 40..60 {
+            for x in 0..100 {
+                mark.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+            }
+        }
+        let logo = LogoConfig {
+            enabled: true,
+            logo_path: None,
+            x_ratio: 0.5,
+            y_ratio: 0.95,
+            width_ratio: 0.2,
+        };
+        overlay_logo(&mut canvas, &mark, &logo);
+
+        // 目标尺寸 160x160，可见内容在 LOGO 内占 64..96 行；中心 y=570 -> 整图 top=490，
+        // 可见内容落在画布 554..586 行，透明底边溢出画布但可见内容未被裁切。
+        assert_eq!(canvas.get_pixel(400, 560), &Rgba([255, 0, 0, 255]));
+        assert_eq!(canvas.get_pixel(400, 580), &Rgba([255, 0, 0, 255]));
+        assert_eq!(canvas.get_pixel(400, 590), &Rgba([0, 0, 0, 255]));
+        // 若按整张图夹紧，透明底边会被顶回画布内，红色会出现在 520 行附近
+        assert_eq!(canvas.get_pixel(400, 520), &Rgba([0, 0, 0, 255]));
     }
 
     #[test]

@@ -75,10 +75,16 @@ impl AppState {
                 let _ = std::fs::rename(&legacy, &config_path);
             }
         }
-        let settings = std::fs::read_to_string(&config_path)
+        let mut settings = std::fs::read_to_string(&config_path)
             .ok()
             .and_then(|text| serde_json::from_str::<AppSettings>(&text).ok())
             .unwrap_or_default();
+        // 水印初始位置调整：旧版默认（0.85, 0.80）/（0.85, 0.89）升级到新默认，用户自定义位置保持不变
+        if settings.logo.migrate_legacy_default() {
+            if let Ok(text) = serde_json::to_string_pretty(&settings) {
+                let _ = std::fs::write(&config_path, text);
+            }
+        }
 
         // 全新安装：按默认设置写入开机自启（安装目录里的 exe 才写，dev/本地构建不写），
         // 并把默认配置立即落盘，保证自动更新首检时四项默认状态已经稳定。

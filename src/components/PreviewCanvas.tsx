@@ -9,6 +9,63 @@ type Interaction = "idle" | "drag";
 /** 预览图与其下方信息栏（footer）之间的间距，与 footer 容器上的 mt-2.5 保持一致 */
 const FOOTER_GAP = 10;
 
+interface ContentBounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+interface MeasuredLogo {
+  url: string;
+  bounds: ContentBounds;
+}
+
+const FULL_BOUNDS: ContentBounds = { x0: 0, y0: 0, x1: 1, y1: 1 };
+
+/**
+ * 读取 LOGO 非透明像素的归一化包围盒，与 Rust 合成器的 `visible_bounds` 口径一致。
+ * 没有透明通道（如 JPG）或读取失败时退回整张图范围。
+ */
+function measureVisibleBounds(image: HTMLImageElement): ContentBounds {
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  if (!width || !height) return FULL_BOUNDS;
+  const scale = Math.min(1, 512 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return FULL_BOUNDS;
+  try {
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let minX = canvas.width;
+    let minY = canvas.height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = 0; x < canvas.width; x += 1) {
+        if (pixels[(y * canvas.width + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return FULL_BOUNDS;
+    return {
+      x0: minX / canvas.width,
+      y0: minY / canvas.height,
+      x1: (maxX + 1) / canvas.width,
+      y1: (maxY + 1) / canvas.height,
+    };
+  } catch {
+    return FULL_BOUNDS;
+  }
+}
+
 interface PreviewCanvasProps {
   item: WallpaperItem | null;
   logo: LogoConfig;
@@ -34,6 +91,7 @@ export default function PreviewCanvas({
   const footerRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState({ width: 16, height: 9 });
   const [markNatural, setMarkNatural] = useState({ width: 0, height: 0 });
+  const [contentBounds, setContentBounds] = useState<MeasuredLogo | null>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [interaction, setInteraction] = useState<Interaction>("idle");
   const hasFooter = footer != null;
@@ -63,27 +121,35 @@ export default function PreviewCanvas({
 
   const editable = Boolean(item && logo.enabled && logoDataUrl) && !disabled;
 
-  // LOGO 中心点必须留在画面内，避免“画面溢出”（LOGO 越过图片边缘被裁切）。
-  // x 方向半宽 = width_ratio / 2；
-  // y 方向：LOGO 高度占画布高度的比例 = width_ratio × 画布宽高比 ÷ LOGO 图宽高比
+  // 可见像素必须留在画面内，避免水印主体被裁切；测定前（图片尚未加载完）不做夹紧。
+  // x 方向：可见范围 [x - w*(0.5 - x0), x + w*(x1 - 0.5)]（w = width_ratio，归一化到画布宽度）
+  // y 方向：整图高度占画布高度比例 = width_ratio × 画布宽高比 ÷ LOGO 图宽高比，
+  //         可见范围按 LOGO 内非透明像素包围盒换算。
   const markAspect =
     markNatural.width > 0 && markNatural.height > 0 ? markNatural.width / markNatural.height : 3;
   const canvasAspect =
     box.width > 0 && box.height > 0 ? box.width / box.height : natural.width / natural.height;
-  const halfX = logo.width_ratio / 2;
-  const halfY = (logo.width_ratio * canvasAspect) / markAspect / 2;
-  const clampLogo = (x: number, y: number) => ({
-    x: clamp(x, halfX, 1 - halfX),
-    y: clamp(y, halfY, 1 - halfY),
-  });
+  const measured = contentBounds && logoDataUrl && contentBounds.url === logoDataUrl ? contentBounds.bounds : null;
+  const fullWidth = logo.width_ratio;
+  const fullHeight = (logo.width_ratio * canvasAspect) / markAspect;
+  const content = measured ?? FULL_BOUNDS;
+  const minLogoX = fullWidth * (0.5 - content.x0);
+  const maxLogoX = 1 - fullWidth * (content.x1 - 0.5);
+  const minLogoY = fullHeight * (0.5 - content.y0);
+  const maxLogoY = 1 - fullHeight * (content.y1 - 0.5);
+  const clampLogo = (x: number, y: number) =>
+    measured
+      ? { x: clamp(x, minLogoX, maxLogoX), y: clamp(y, minLogoY, maxLogoY) }
+      : { x, y };
   const shown = clampLogo(logo.x_ratio, logo.y_ratio);
 
   // 存储的位置越界时（例如旧版本拖到了画面外），自动回写修正，让读数与合成结果一致
   useEffect(() => {
+    if (!measured) return;
     if (Math.abs(shown.x - logo.x_ratio) > 0.0005 || Math.abs(shown.y - logo.y_ratio) > 0.0005) {
       onLogoChange({ x_ratio: shown.x, y_ratio: shown.y });
     }
-  }, [shown.x, shown.y, logo.x_ratio, logo.y_ratio, onLogoChange]);
+  }, [measured, shown.x, shown.y, logo.x_ratio, logo.y_ratio, onLogoChange]);
 
   useEffect(() => {
     if (interaction === "idle") return undefined;
@@ -162,12 +228,16 @@ export default function PreviewCanvas({
                 alt="LOGO"
                 className="pointer-events-none w-full select-none drop-shadow"
                 draggable={false}
-                onLoad={(event) =>
+                onLoad={(event) => {
+                  const image = event.currentTarget;
                   setMarkNatural({
-                    width: event.currentTarget.naturalWidth || 0,
-                    height: event.currentTarget.naturalHeight || 0,
-                  })
-                }
+                    width: image.naturalWidth || 0,
+                    height: image.naturalHeight || 0,
+                  });
+                  if (logoDataUrl) {
+                    setContentBounds({ url: logoDataUrl, bounds: measureVisibleBounds(image) });
+                  }
+                }}
               />
             </div>
           ) : null}

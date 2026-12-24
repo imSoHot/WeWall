@@ -1,8 +1,8 @@
-# Welleast Wallpaper · v1.0.13
+# Welleast Wallpaper · v1.0.14
 
-[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.13/WeWall_1.0.13_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.13)
+[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.14/WeWall_1.0.14_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.14)
 
-v1.0.13 的内置壁纸预览会随界面明暗模式切换，并更新了黑暗模式的气泡壁纸。
+v1.0.14 调整了桌面与锁屏的水印默认位置：增加右边距与下边距留白，避免遮挡桌面应用窗口与底部区域；仍是旧默认位置的用户升级后会自动迁移，自定义位置保持不变。
 
 上游数据源参考 [niumoo/bing-wallpaper](https://github.com/niumoo/bing-wallpaper)：按日期归档必应每日 4K 壁纸的标题、版权说明与原图地址。
 客户端由旧的 C# WinForms（`../WE-BING桌面壁纸`）迁移为 **Tauri 2 + React + TypeScript + Tailwind CSS + Rust**。
@@ -16,7 +16,7 @@ v1.0.13 的内置壁纸预览会随界面明暗模式切换，并更新了黑暗
 - **壁纸来源**：新安装默认使用内置壁纸。预览随界面主题显示 `windows_xp_1080p.jpg`（明亮）或 `merging_bubbles_1080p.jpg`（黑暗）。选择「跟随系统」时，预览随 Windows 主题切换。也可使用 Bing 每日壁纸或自选本地图片。默认归档不可用时，Bing 图源改查 Bing 中国区并保留已缓存的历史记录。
 - **画布预览**：LOGO 可拖拽定位，双击可重置位置。宽度选小（20%）、中（30%）或大（40%）。本地壁纸手动应用时默认同时设置桌面和锁屏。
 - **水印合成**：按归一化比例叠加到原图，输出 JPEG；桌面与锁屏分别合成，位置互不影响
-- **水印初始位置**：桌面统一右下角；锁屏按 Windows 版本自动判断——Windows 11 正下方居中、Windows 10 右下角
+- **水印初始位置**：桌面统一右下角（0.80 / 0.84）；锁屏按 Windows 版本自动判断——Windows 11 正下方居中（0.5 / 0.84）、Windows 10 右下角（0.80 / 0.84）；按 LOGO 非透明像素范围夹紧，透明留白允许贴边
 - **一键生效**：设为 Windows 桌面壁纸，可选同时设置锁屏
 - **内置默认水印**：未自选 LOGO 时自动使用编译期嵌入的 `DefaultLogo.png`，首次运行释放到数据目录
 - **本地壁纸**：点击主界面的「自选壁纸」按钮选择 JPG、PNG 或 WebP。使用「壁纸来源」下拉框可切回内置壁纸或 Bing 每日壁纸。
@@ -104,7 +104,7 @@ WeWall-Tauri/
 画布尺寸 = 原图尺寸（等比缩放适配窗口，绝不 letterbox 内部）
 LOGO 左上角 = (x_ratio * W - logoW/2, y_ratio * H - logoH/2)
 logoW = width_ratio * W，logoH 按 LOGO 原图宽高比推导
-越界时夹紧到画布内
+夹紧按 LOGO 非透明像素包围盒计算：可见像素必须留在画布内，透明留白允许超出画布
 ```
 
 在预览中直接拖拽 LOGO 定位（x_ratio/y_ratio），在右侧选择 LOGO 宽度。桌面合成用拖拽后的位置；锁屏合成单独使用按 Windows 版本自动判断的初始位置（Win11 正下方居中、Win10 右下角），两张图互不影响。两者都用同一公式计算整数像素。
