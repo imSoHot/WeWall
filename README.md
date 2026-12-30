@@ -1,8 +1,10 @@
-# Welleast Wallpaper · v1.0.14
+# Welleast Wallpaper · v1.0.15
 
-[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.14/WeWall_1.0.14_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.14)
+[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.15/WeWall_1.0.15_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.15) · [免安装版](https://github.com/imSoHot/WeWall/releases/download/v1.0.15/WeWall_1.0.15_x64.exe)
 
-v1.0.14 调整了桌面与锁屏的水印默认位置：增加右边距与下边距留白，避免遮挡桌面应用窗口与底部区域；仍是旧默认位置的用户升级后会自动迁移，自定义位置保持不变。
+v1.0.15 重新设计了设置窗口，新增主题预览，并改用 Windows 原生接口逐项应用和核对登录、锁屏与电源设置。
+
+在托盘打开「设置 → Windows 策略」。勾选表示本次要写入的项目，取消勾选不会撤销已有配置。应用时 WeWall 通过 UAC 启动独立进程，仅修改选中的注册表值或当前电源计划的交流电关屏时间。主窗口进程逐项回读，回读一致只代表配置值匹配。空闲锁屏策略变更后需重启电脑，组织策略仍可能覆盖本地设置。
 
 上游数据源参考 [niumoo/bing-wallpaper](https://github.com/niumoo/bing-wallpaper)：按日期归档必应每日 4K 壁纸的标题、版权说明与原图地址。
 客户端由旧的 C# WinForms（`../WE-BING桌面壁纸`）迁移为 **Tauri 2 + React + TypeScript + Tailwind CSS + Rust**。
@@ -25,7 +27,7 @@ v1.0.14 调整了桌面与锁屏的水印默认位置：增加右边距与下边
 - **明暗主题**：顶栏三态切换「跟随系统 / 明亮 / 黑暗」；跟随系统时监听系统颜色主题变化并实时切换，偏好持久化到 `settings.json`，首屏无闪烁，Tauri 原生标题栏同步
 - **静默安装 NSIS**：自定义 NSIS 模板同样全静默（安装/卸载均无向导和确认弹窗），双击 `setup.exe` 直接安装并自动启动；应用已运行时静默结束旧实例后再覆盖
 - **分发默认设置**：全新安装首次启动默认开启四项——LOGO 水印、同时设置锁屏、登录后自动更新、开机自启（写入 HKCU Run）；用户在界面改动后以保存的设置为准
-- **系统托盘**：右键菜单「打开主界面 / 设置 / 立即切换壁纸 / 退出」；「设置」打开独立设置窗口（外观主题、同时设置锁屏、自动更新、开机自启、清单地址，保存后主界面实时同步）；关闭主窗口最小化到托盘
+- **系统托盘**：右键选择「设置」打开独立窗口。顶部可预览主题，在「壁纸与启动」调整锁屏同步和每日更新，在「数据源」修改或恢复默认清单地址。点击「保存设置」同步到主窗口。开机自启切换后立即生效，「Windows 策略」需单独以管理员权限应用。托盘还可打开主界面、立即切换壁纸或退出，关闭主窗口会最小化到托盘。
 - **单实例**：`tauri-plugin-single-instance` 保证只运行一个进程、托盘区只有一个图标；再次双击快捷方式（或开机自启重复拉起）只会把已运行的主界面唤到前台
 - **开机自启**：写入 HKCU Run
 - **Bing 清单回退**：默认归档不可用或缺少当天壁纸时查询 Bing 中国区，同时保留本地已缓存的历史记录。

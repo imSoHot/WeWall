@@ -1,6 +1,6 @@
 [package]
 name = "wewall"
-version = "1.0.14"
+version = "1.0.15"
 description = "每日壁纸 WeWall — Tauri 2 桌面壁纸客户端"
 authors = ["imSoHot"]
 edition = "2021"
@@ -33,6 +33,10 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_Threading",
     "Win32_System_SystemInformation",

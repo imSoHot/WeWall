@@ -14,6 +14,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{Manager, WindowEvent};
 
 pub fn run() {
+    #[cfg(windows)]
+    windows_policy::run_helper_if_requested();
     let mut app = tauri::Builder::default()
         // 单实例必须最先注册：再次双击桌面快捷方式时，新进程在插件初始化阶段就会把请求转给
         // 已运行的实例并退出，不会创建第二个窗口、托盘图标或后台任务。
@@ -37,6 +39,7 @@ pub fn run() {
             commands::read_logo_data_url,
             commands::load_settings,
             commands::save_settings,
+            windows_policy::read_windows_policy,
             windows_policy::apply_windows_policy,
         ])
         .on_window_event(|window, event| {

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#70c7ed"/><stop offset=".7" stop-color="#ffdfaa"/>
+    </linearGradient>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#142955"/><stop offset=".8" stop-color="#9185cf"/>
+    </linearGradient>
+    <g id="hills">
+      <path fill="currentColor" opacity=".45" d="M0 74L38 48 60 62 86 51 128 78 186 46 240 75V120H0Z"/>
+      <path fill="currentColor" opacity=".75" d="M0 53Q45 67 62 83T139 90L202 64 240 72V120H0Z"/>
+      <path fill="currentColor" d="M0 83Q60 88 96 111Q130 96 156 92T240 57V120H0Z"/>
+    </g>
+    <g id="light">
+      <path fill="url(#sky)" d="M0 0H240V120H0Z"/>
+      <circle cx="158" cy="42" r="18" fill="#fff9da"/>
+      <use href="#hills" color="#146879"/>
+    </g>
+    <g id="dark">
+      <path fill="url(#night)" d="M0 0H240V120H0Z"/>
+      <path fill="#ffefcb" d="M160 23a18 18 0 1 0 20 24 19 19 0 0 1-20-24M40 20h4v4h-4zM83 38h3v3h-3zM208 27h3v3h-3zM113 14h3v3h-3z"/>
+      <use href="#hills" color="#142952"/>
+    </g>
+    <clipPath id="split"><path d="M0 0H120V120H0Z"/></clipPath>
+  </defs>
+  <use href="#dark"/><use href="#light" clip-path="url(#split)"/>
+  <use href="#light" y="120"/><use href="#dark" y="240"/>
+</svg>

@@ -52,6 +52,12 @@ export function saveSettings(settings: AppSettings): Promise<void> {
   return call<void>("save_settings", { settings });
 }
 
-export function applyWindowsPolicy(clearSignIn: boolean, idleLockMinutes: number | null, acDisplayMinutes: number | null): Promise<void> {
-  return call<void>("apply_windows_policy", { clearSignIn, idleLockMinutes, acDisplayMinutes });
+type Reading = { Ok: number } | { Err: string };
+export type PolicySnapshot = [Reading, Reading, Reading];
+export function readWindowsPolicy() {
+  return call<PolicySnapshot>("read_windows_policy");
+}
+
+export function applyWindowsPolicy(clearSignIn: boolean, idleLockMinutes: number | null, acDisplayMinutes: number | null) {
+  return call<{ current: PolicySnapshot; results: (string | null)[] }>("apply_windows_policy", { clearSignIn, idleLockMinutes, acDisplayMinutes });
 }

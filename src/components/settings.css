@@ -1,0 +1,97 @@
+.preferences {
+  --ink: #193449;
+  --muted: #546879;
+  --accent: #096886;
+  --line: #d6e2e8;
+  --surface: #fff;
+  --selected: #ddf2f5;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: #f5f8fa;
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.dark .preferences {
+  --ink: #edf6fa;
+  --muted: #b1c5d3;
+  --accent: #79d8ea;
+  --surface: #193449;
+  --line: #324d60;
+  --selected: #20485b;
+  background: #112434;
+}
+.preferences main { flex: 1; overflow: auto; padding: 18px 5%; }
+.preferences h1 { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+.preferences .landscapes [role="group"] {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3%;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.landscapes button {
+  height: auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 4px 4px 7px;
+  gap: 5px;
+  font-size: 12px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: none;
+  transition: none;
+}
+.landscapes button::before {
+  content: "";
+  width: 100%;
+  aspect-ratio: 2;
+  border-radius: 6px;
+  background: url("./ridges.svg") center bottom / 100% 300%;
+}
+.landscapes button:first-child::before {
+  background-position: center top;
+}
+.landscapes button:nth-child(2)::before { background-position: center; }
+.landscapes button:hover { border-color: var(--line); }
+.landscapes button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--selected); }
+.preferences nav { display: flex; gap: 6%; border-bottom: 1px solid var(--line); margin-top: 14px; }
+.preferences nav button { padding: 10px 0; border-bottom: 3px solid transparent; color: var(--muted); }
+.preferences nav button[aria-pressed=true] { color: var(--accent); border-color: currentColor; font-weight: 600; }
+.switches > label {
+  align-items: center;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 9px 0;
+}
+.switches > label + label { border-top: 1px solid var(--line); }
+.switches label span:first-child { color: var(--ink); font-size: 14px; }
+.switches label span + span { color: var(--muted); margin-top: 3px; }
+@media (forced-colors: none) {
+  .switches input {
+    appearance: none;
+    width: 36px;
+    height: 21px;
+    margin: 0;
+    border-radius: 20px;
+    background: radial-gradient(circle at 10.5px center, white 7px, transparent 8px) #748895;
+  }
+  .switches input:checked {
+    background: radial-gradient(circle at 25.5px center, var(--surface) 7px, transparent 8px) var(--accent);
+  }
+}
+.preferences :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.preferences footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 5%; border-top: 1px solid var(--line); background: var(--surface); }
+.preferences footer span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; max-height: 5em; overflow: auto; }
+.preferences footer button { background: var(--accent); color: var(--surface); height: 36px; border-radius: 8px; flex-shrink: 0; }
+.preferences button:enabled:hover { filter: brightness(.93); }
+.catalog, .policy { padding-top: 16px; }
+.catalog button { margin-top: 10px; color: var(--accent); }
+.policy form { margin-top: 12px; }
+.policy label span + span { color: var(--muted); overflow-wrap: anywhere; }
+.policy form > div > label:first-child { flex: 1; min-width: 145px; }
+.policy [role=status] { margin-top: 8px; overflow-wrap: anywhere; }
