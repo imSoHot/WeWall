@@ -29,9 +29,10 @@ function currentValue(snapshot: api.PolicySnapshot | undefined, index: number) {
  * 把可调节的参数单独列成图形界面：外观主题、系统行为、数据源；保存后通知主界面同步。
  */
 export default function SettingsWindow() {
-  const [page, setPage] = useState("壁纸与启动");
+  const [page, setPage] = useState(isTauriRuntime() ? "Windows 策略" : "基础设置");
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const [logo, setLogo] = useState(DEFAULT_LOGO);
+  const [lockOnly, setLockOnly] = useState(false);
   const [syncLockScreen, setSyncLockScreen] = useState(true);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [autoStart, setAutoStart] = useState(true);
@@ -39,7 +40,7 @@ export default function SettingsWindow() {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
-  const [clearSignIn, setClearSignIn] = useState(false);
+  const [clearSignIn, setClearSignIn] = useState(true);
   const [idleLock, setIdleLock] = useState(false);
   const [acDisplay, setAcDisplay] = useState(false);
   const [idleMinutes, setIdleMinutes] = useState("");
@@ -62,6 +63,14 @@ export default function SettingsWindow() {
     void api.readWindowsPolicy().then(snapshot => {
       if (cancelled) return;
       setCurrent(snapshot);
+      setResults([]);
+      setPolicyStatus("");
+      const idle = minutes(snapshot[1]);
+      const display = minutes(snapshot[2]);
+      setIdleMinutes(idle);
+      setDisplayMinutes(display);
+      setIdleLock(Boolean(idle));
+      setAcDisplay(Boolean(display));
     }).catch(error => {
       if (!cancelled) { setCurrent(undefined); setPolicyStatus("读取失败：" + String(error)); }
     }).finally(() => { if (!cancelled) setReading(false); });
@@ -71,7 +80,7 @@ export default function SettingsWindow() {
   async function applyPolicy() {
     setApplyingPolicy(true);
     setResults([]);
-    setPolicyStatus("等待 Windows 管理员确认…");
+    setPolicyStatus("正在核对系统配置…");
     try {
       const report = await api.applyWindowsPolicy(clearSignIn, idleLock ? Number(idleMinutes) : null, acDisplay ? Number(displayMinutes) : null);
       setCurrent(report.current);
@@ -92,6 +101,7 @@ export default function SettingsWindow() {
         if (cancelled) return;
         setLogo(settings.logo);
         setSyncLockScreen(settings.sync_lock_screen);
+        setLockOnly(Boolean(settings.lock_only));
         setAutoUpdate(settings.auto_update);
         setCatalogUrl(settings.catalog_url || FALLBACK_CATALOG);
         if (isThemeMode(settings.theme)) setThemeMode(settings.theme);
@@ -124,6 +134,7 @@ export default function SettingsWindow() {
       const settings: AppSettings = {
         logo,
         sync_lock_screen: syncLockScreen,
+        lock_only: syncLockScreen && lockOnly,
         auto_start: autoStart,
         auto_update: autoUpdate,
         catalog_url: catalogUrl.trim() || FALLBACK_CATALOG,
@@ -144,7 +155,7 @@ export default function SettingsWindow() {
     } finally {
       setSaving(false);
     }
-  }, [logo, syncLockScreen, autoStart, autoUpdate, catalogUrl, themeMode]);
+  }, [logo, syncLockScreen, lockOnly, autoStart, autoUpdate, catalogUrl, themeMode]);
 
   return (
     <div className="preferences">
@@ -154,19 +165,19 @@ export default function SettingsWindow() {
           <ThemeSwitch mode={themeMode} onChange={value => { setThemeMode(value); setStatus(""); }} />
         </div>
         <nav aria-label="设置分类">
-          {["壁纸与启动", "数据源", ...(isTauriRuntime() ? ["Windows 策略"] : [])].map(name =>
+          {[...(isTauriRuntime() ? ["Windows 策略"] : []), "基础设置", "数据源"].map(name =>
             <button key={name} disabled={applyingPolicy} aria-pressed={page === name} onClick={() => setPage(name)}>{name}</button>
           )}
         </nav>
-        <section hidden={page !== "壁纸与启动"} className="switches">
-          <Toggle checked={syncLockScreen} label="同时设置锁屏背景" onChange={setSyncLockScreen} />
+        <section hidden={page !== "基础设置"} className="switches">
+          <Toggle checked={syncLockScreen} label="同时设置锁屏背景" onChange={enabled => { setLockOnly(false); setSyncLockScreen(enabled); }} />
           <Toggle checked={autoUpdate} label="每日自动更新锁屏" onChange={setAutoUpdate} />
           <Toggle checked={autoStart} label="开机自启" description="切换后立即生效" onChange={(value) => void toggleAutoStart(value)} />
         </section>
 
         {isTauriRuntime() && <section hidden={page !== "Windows 策略"} className="policy"
           onChangeCapture={() => { setResults([]); setPolicyStatus(""); }}>
-          <p className="mb-2 text-xs">仅修改勾选项。下方显示当前系统值。</p>
+          <p className="mb-2 text-xs">仅在勾选项有变化时请求管理员授权。</p>
           <Toggle checked={clearSignIn} label="关闭登录背景模糊" description={currentValue(current, 0)} onChange={setClearSignIn} disabled={applyingPolicy || reading} />
           <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void applyPolicy(); }}>
             <div className="flex flex-wrap items-center justify-between gap-2">

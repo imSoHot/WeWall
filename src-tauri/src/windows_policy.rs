@@ -48,6 +48,31 @@ fn report(wanted: Values, errors: Values, current: Snapshot) -> Report {
     Report { current, results }
 }
 
+fn changes(wanted: Values, current: &Snapshot) -> Values {
+    std::array::from_fn(|i| match current[i] {
+        Ok(value) if value != wanted[i] => wanted[i],
+        _ => 0,
+    })
+}
+
+#[test]
+fn only_known_changes_request_elevation() {
+    for selection in 0..8 {
+        for state in 0..27 {
+            let wanted = std::array::from_fn(|i| if selection & (1 << i) == 0 { 0 } else { 1 });
+            let current = std::array::from_fn(|i| match state / 3usize.pow(i as u32) % 3 {
+                0 => Ok(0),
+                1 => Ok(1),
+                _ => Err("unavailable".into()),
+            });
+            let diff = changes(wanted, &current);
+            for i in 0..3 {
+                assert_eq!(diff[i] != 0, wanted[i] != 0 && current[i] == Ok(0));
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub fn read_windows_policy() -> Result<Snapshot, String> {
     #[cfg(windows)]
@@ -65,8 +90,19 @@ pub async fn apply_windows_policy(
     let wanted = targets(clear_sign_in, idle_lock_minutes, ac_display_minutes)?;
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
-        let errors = native::elevate(wanted)?;
-        Ok(report(wanted, errors, native::read()))
+        let before = native::read();
+        let diff = changes(wanted, &before);
+        let mut result = if diff == [0; 3] {
+            report(wanted, [0; 3], before)
+        } else {
+            report(wanted, native::elevate(diff)?, native::read())
+        };
+        for i in 0..3 {
+            if diff[i] == 0 && wanted[i] != 0 && result.current[i] == Ok(wanted[i]) {
+                result.results[i] = Some("与系统一致，未修改".into());
+            }
+        }
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?;

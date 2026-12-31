@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getWallpapers } from "../api";
-import { BUILTIN_WALLPAPER, todayString } from "../constants";
+import { CURRENT_DESKTOP, todayString } from "../constants";
 import type { WallpaperItem } from "../types";
 
-export function useWallpapers(source: string | null | undefined, dark: boolean) {
+export function useWallpapers(source: string | null | undefined, lockPreview: boolean) {
   const [items, setItems] = useState<WallpaperItem[]>([]);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const initialized = useRef(false);
   const request = useRef(0);
-  const builtinDark = source === BUILTIN_WALLPAPER ? dark : undefined;
+
 
   const refresh = useCallback(async (force = false, goToToday = false) => {
     const id = ++request.current;
     setLoading(true);
-    if (!force) setItems([]);
+    if (!force || lockPreview) setItems([]);
     try {
-      const list = await getWallpapers(force, undefined, builtinDark);
+      const list = await getWallpapers(force, undefined, lockPreview);
       if (id !== request.current) return;
       setItems(list);
       if (!initialized.current || goToToday) {
@@ -35,13 +35,28 @@ export function useWallpapers(source: string | null | undefined, dark: boolean) 
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [builtinDark]);
+  }, [lockPreview]);
 
   useEffect(() => {
+    initialized.current = false;
     if (source !== undefined) void refresh(false);
+    return () => { ++request.current; };
   }, [refresh, source]);
 
   useEffect(() => {
+    if (source === undefined) return;
+    if (lockPreview || source === CURRENT_DESKTOP) {
+      const check = () => {
+        if (document.visibilityState !== "visible" || loading) return;
+        if (!lockPreview || items[0]?.date !== todayString()) void refresh(true, true);
+      };
+      window.addEventListener("focus", check);
+      const timer = lockPreview ? window.setInterval(check, 30 * 60 * 1000) : undefined;
+      return () => {
+        window.removeEventListener("focus", check);
+        window.clearInterval(timer);
+      };
+    }
     const latest = items[0];
     if (loading || index !== 0 || !latest || latest.local_path) return;
     const checkToday = () => {
@@ -55,7 +70,7 @@ export function useWallpapers(source: string | null | undefined, dark: boolean) 
       window.removeEventListener("focus", checkToday);
       window.clearInterval(timer);
     };
-  }, [index, items, loading, refresh]);
+  }, [index, items, loading, refresh, source, lockPreview]);
 
   const selectIndex = useCallback(
     (next: number) => {

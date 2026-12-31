@@ -1,33 +1,33 @@
-# Welleast Wallpaper · v1.0.15
+# Welleast Wallpaper · v1.0.17
 
-[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.15/WeWall_1.0.15_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.15) · [免安装版](https://github.com/imSoHot/WeWall/releases/download/v1.0.15/WeWall_1.0.15_x64.exe)
+[下载 Windows x64 安装包](https://github.com/imSoHot/WeWall/releases/download/v1.0.17/WeWall_1.0.17_x64-setup.exe) · [发布说明](https://github.com/imSoHot/WeWall/releases/tag/v1.0.17) · [免安装版](https://github.com/imSoHot/WeWall/releases/download/v1.0.17/WeWall_1.0.17_x64.exe)
 
-v1.0.15 重新设计了设置窗口，新增主题预览，并改用 Windows 原生接口逐项应用和核对登录、锁屏与电源设置。
+桌面与锁屏使用独立底图，共用 LOGO。切换预览标签不改变「应用位置」。首次安装默认同时应用，升级保留已保存的偏好。
 
-在托盘打开「设置 → Windows 策略」。勾选表示本次要写入的项目，取消勾选不会撤销已有配置。应用时 WeWall 通过 UAC 启动独立进程，仅修改选中的注册表值或当前电源计划的交流电关屏时间。主窗口进程逐项回读，回读一致只代表配置值匹配。空闲锁屏策略变更后需重启电脑，组织策略仍可能覆盖本地设置。
+点击主窗口右上角版本号旁的齿轮，或从托盘选择「设置」，即可打开同一个设置窗口。默认显示「Windows 策略」。勾选表示本次要写入的项目，取消勾选不会撤销已有配置。只有勾选项与已读到的当前值不同时，WeWall 才通过 UAC 启动独立进程，仅修改选中的注册表值或当前电源计划的交流电关屏时间。主窗口进程逐项回读，回读一致只代表配置值匹配。空闲锁屏策略变更后需重启电脑，组织策略仍可能覆盖本地设置。
 
 上游数据源参考 [niumoo/bing-wallpaper](https://github.com/niumoo/bing-wallpaper)：按日期归档必应每日 4K 壁纸的标题、版权说明与原图地址。
 客户端由旧的 C# WinForms（`../WE-BING桌面壁纸`）迁移为 **Tauri 2 + React + TypeScript + Tailwind CSS + Rust**。
 
-当前版本提供 Windows x64 NSIS 安装包。
+提供 Windows x64 安装包与免安装版。运行前请从托盘退出旧版。
 
 > 宿主机端到端已验收（2026-12-10）：静默安装 → 启动（WebView2 子进程 6 个）→ 自动更新落地 → 合成 3840×2160 壁纸 → 注册表 `HKCU\Control Panel\Desktop\WallPaper` 指向合成图。唯一注意点：**别从受限会话/作业对象里拉起 exe**（会得到空白窗口），用资源管理器双击即可。
 
 ## 功能
 
-- **壁纸来源**：新安装默认使用内置壁纸。预览随界面主题显示 `windows_xp_1080p.jpg`（明亮）或 `merging_bubbles_1080p.jpg`（黑暗）。选择「跟随系统」时，预览随 Windows 主题切换。也可使用 Bing 每日壁纸或自选本地图片。默认归档不可用时，Bing 图源改查 Bing 中国区并保留已缓存的历史记录。
-- **画布预览**：LOGO 可拖拽定位，双击可重置位置。宽度选小（20%）、中（30%）或大（40%）。本地壁纸手动应用时默认同时设置桌面和锁屏。
+- **壁纸来源**：新安装和旧版内置图源默认使用 Windows 当前桌面。原先明确选择的 Bing 或自选图片保留。锁屏使用当天的 Bing 图片。
+- **画布预览**：桌面 LOGO 可拖拽定位，双击可重置位置。宽度选小（20%）、中（30%）或大（40%）。锁屏 LOGO 按系统版本自动定位。
 - **水印合成**：按归一化比例叠加到原图，输出 JPEG；桌面与锁屏分别合成，位置互不影响
 - **水印初始位置**：桌面统一右下角（0.80 / 0.84）；锁屏按 Windows 版本自动判断——Windows 11 正下方居中（0.5 / 0.84）、Windows 10 右下角（0.80 / 0.84）；按 LOGO 非透明像素范围夹紧，透明留白允许贴边
-- **一键生效**：设为 Windows 桌面壁纸，可选同时设置锁屏
+- **应用位置**：可选桌面和锁屏、仅桌面或仅锁屏。「保存当前壁纸」只导出当前预览。「保存并生效」按所选范围分别应用。
 - **内置默认水印**：未自选 LOGO 时自动使用编译期嵌入的 `DefaultLogo.png`，首次运行释放到数据目录
-- **本地壁纸**：点击主界面的「自选壁纸」按钮选择 JPG、PNG 或 WebP。使用「壁纸来源」下拉框可切回内置壁纸或 Bing 每日壁纸。
-- **每日自动更新锁屏**：默认开启，启动 20 秒后首次检查。内置图源每 20 秒检查系统明暗模式，Bing 和自选图源每 4 小时检查。当天手动设置锁屏后，自动更新从次日起恢复。桌面壁纸由用户手动应用。
+- **本地壁纸**：点击主界面的「自选壁纸」按钮选择 JPG、PNG 或 WebP。使用「壁纸来源」下拉框可切回当前桌面壁纸或 Bing 每日壁纸。
+- **每日自动更新锁屏**：默认开启，启动 20 秒后首次检查。当天图不可用时保留原锁屏，运行期间每 30 分钟重试，成功或手动应用锁屏后当天停止更新。桌面只在用户主动应用时修改。
 - **安装残留清理**：启动时一次性清理历史安装器残留——存在 MSI 版安装时移除同名的旧 NSIS 卸载项与 uninstall.exe；当前为用户级安装时移除 HKLM 中版本更低的机器级 MSI 卸载项（避免两个安装包在「安装的应用」中各显示一条）；旧 WeWallpaper 1.0.2 客户端会被静默卸载并移除其开机自启项
 - **明暗主题**：顶栏三态切换「跟随系统 / 明亮 / 黑暗」；跟随系统时监听系统颜色主题变化并实时切换，偏好持久化到 `settings.json`，首屏无闪烁，Tauri 原生标题栏同步
 - **静默安装 NSIS**：自定义 NSIS 模板同样全静默（安装/卸载均无向导和确认弹窗），双击 `setup.exe` 直接安装并自动启动；应用已运行时静默结束旧实例后再覆盖
 - **分发默认设置**：全新安装首次启动默认开启四项——LOGO 水印、同时设置锁屏、登录后自动更新、开机自启（写入 HKCU Run）；用户在界面改动后以保存的设置为准
-- **系统托盘**：右键选择「设置」打开独立窗口。顶部可预览主题，在「壁纸与启动」调整锁屏同步和每日更新，在「数据源」修改或恢复默认清单地址。点击「保存设置」同步到主窗口。开机自启切换后立即生效，「Windows 策略」需单独以管理员权限应用。托盘还可打开主界面、立即切换壁纸或退出，关闭主窗口会最小化到托盘。
+- **系统托盘**：右键选择「设置」打开独立窗口。顶部可预览主题，在「基础设置」调整锁屏同步和每日更新，在「数据源」修改或恢复默认清单地址。点击「保存设置」同步到主窗口。开机自启切换后立即生效，「Windows 策略」需单独以管理员权限应用。托盘还可打开主界面、立即更新锁屏或退出，关闭主窗口会最小化到托盘。
 - **单实例**：`tauri-plugin-single-instance` 保证只运行一个进程、托盘区只有一个图标；再次双击快捷方式（或开机自启重复拉起）只会把已运行的主界面唤到前台
 - **开机自启**：写入 HKCU Run
 - **Bing 清单回退**：默认归档不可用或缺少当天壁纸时查询 Bing 中国区，同时保留本地已缓存的历史记录。
@@ -115,9 +115,10 @@ logoW = width_ratio * W，logoH 按 LOGO 原图宽高比推导
 
 | 命令 | 参数 | 返回 |
 |---|---|---|
-| `get_wallpapers` | `refresh?: bool`, `limit?: usize` | `WallpaperItem[]` |
-| `save_and_apply_wallpaper` | `options: ApplyOptions` | `ApplyResult` |
-| `quick_switch_now` | — | `ApplyResult`（托盘「立即切换壁纸」同款逻辑） |
+| `get_wallpapers` | `refresh?: bool`, `limit?: usize`, `lockPreview?: bool` | `WallpaperItem[]` |
+| `lock_logo_position` | — | 锁屏 LOGO 中心坐标比例 |
+| `save_and_apply_wallpaper` | `options: ApplyOptions`（每次提交一个目标，双目标分别提交） | `ApplyResult` |
+| `quick_switch_now` | — | `ApplyResult`（托盘「立即更新锁屏」同款逻辑） |
 | `set_auto_start` | `enabled: bool` | `bool` |
 | `get_auto_start` | — | `bool` |
 | `read_logo_data_url` | `path: String` | `data:image/...;base64,...` |
@@ -148,7 +149,7 @@ cd src-tauri && cargo build --release
 # 产物：src-tauri/target/release/wewall.exe
 ```
 
-运行时数据目录：`%APPDATA%\com.wewall.wallpaper`，按职责分离——`config/settings.json`（可自定义选项，旧版根目录的 `settings.json` 首次启动自动迁移）、`cache/images` 原图、`cache/composed` 合成图、`logo-default.png` 内置水印。
+运行时数据目录：`%APPDATA%\com.wewall.wallpaper`，按职责分离——`config/settings.json`（可自定义选项，旧版根目录的 `settings.json` 首次启动自动迁移）、`cache/originals` 桌面原图备份（识别到 WeWall 合成图时使用，缺失时请自选无水印原图）、`cache/images` Bing 原图、`cache/composed` 合成图、`logo-default.png` 内置水印。
 
 ## 占位实现清单（下一步要补的）
 

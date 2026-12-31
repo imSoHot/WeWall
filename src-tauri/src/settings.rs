@@ -80,7 +80,8 @@ impl AppState {
             .and_then(|text| serde_json::from_str::<AppSettings>(&text).ok())
             .unwrap_or_default();
         // 水印初始位置调整：旧版默认（0.85, 0.80）/（0.85, 0.89）升级到新默认，用户自定义位置保持不变
-        if settings.logo.migrate_legacy_default() {
+        let source_changed = settings.migrate_source();
+        if settings.logo.migrate_legacy_default() || source_changed {
             if let Ok(text) = serde_json::to_string_pretty(&settings) {
                 let _ = std::fs::write(&config_path, text);
             }

@@ -119,7 +119,7 @@ export default function PreviewCanvas({
     return () => observer.disconnect();
   }, [natural, hasFooter]);
 
-  const editable = Boolean(item && logo.enabled && logoDataUrl) && !disabled;
+  const showLogo = Boolean(item && logo.enabled && logoDataUrl);
 
   // 可见像素必须留在画面内，避免水印主体被裁切；测定前（图片尚未加载完）不做夹紧。
   // x 方向：可见范围 [x - w*(0.5 - x0), x + w*(x1 - 0.5)]（w = width_ratio，归一化到画布宽度）
@@ -145,11 +145,11 @@ export default function PreviewCanvas({
 
   // 存储的位置越界时（例如旧版本拖到了画面外），自动回写修正，让读数与合成结果一致
   useEffect(() => {
-    if (!measured) return;
+    if (!measured || disabled) return;
     if (Math.abs(shown.x - logo.x_ratio) > 0.0005 || Math.abs(shown.y - logo.y_ratio) > 0.0005) {
       onLogoChange({ x_ratio: shown.x, y_ratio: shown.y });
     }
-  }, [measured, shown.x, shown.y, logo.x_ratio, logo.y_ratio, onLogoChange]);
+  }, [disabled, measured, shown.x, shown.y, logo.x_ratio, logo.y_ratio, onLogoChange]);
 
   useEffect(() => {
     if (interaction === "idle") return undefined;
@@ -207,10 +207,10 @@ export default function PreviewCanvas({
             </>
           ) : null}
 
-          {editable ? (
+          {showLogo ? (
             <div
               className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                interaction === "drag" ? "cursor-grabbing" : "cursor-grab"
+                disabled ? "pointer-events-none" : interaction === "drag" ? "cursor-grabbing" : "cursor-grab"
               }`}
               style={{
                 left: `${shown.x * 100}%`,

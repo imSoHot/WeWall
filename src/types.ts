@@ -37,6 +37,7 @@ export type ThemeMode = "system" | "light" | "dark";
 export interface AppSettings {
   logo: LogoConfig;
   sync_lock_screen: boolean;
+  lock_only?: boolean;
   auto_start: boolean;
   auto_update: boolean;
   catalog_url: string;

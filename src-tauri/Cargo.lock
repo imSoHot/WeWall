@@ -4614,7 +4614,7 @@ dependencies = [
 
 [[package]]
 name = "wewall"
-version = "1.0.15"
+version = "1.0.17"
 dependencies = [
  "base64 0.22.1",
  "image",

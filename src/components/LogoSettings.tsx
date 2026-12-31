@@ -12,7 +12,7 @@ interface LogoSettingsProps {
   busy: boolean;
   onPatch: (patch: Partial<LogoConfig>) => void;
   onPick: () => void;
-  onReset: () => void;
+  onReset?: () => void;
 }
 
 export default function LogoSettings({ logo, busy, onPatch, onPick, onReset }: LogoSettingsProps) {
@@ -21,7 +21,7 @@ export default function LogoSettings({ logo, busy, onPatch, onPick, onReset }: L
       <Toggle checked={logo.enabled} label="启用 LOGO 水印" onChange={(enabled) => onPatch({ enabled })} />
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn" onClick={onPick} disabled={busy}>选择 LOGO</button>
-        <button type="button" className="btn" onClick={onReset} disabled={busy}>重置位置</button>
+        <button type="button" className="btn" onClick={onReset} disabled={busy || !onReset}>{onReset ? "重置位置" : "自动定位"}</button>
       </div>
       <fieldset>
         <legend className="mb-1.5 text-xs">LOGO 宽度</legend>

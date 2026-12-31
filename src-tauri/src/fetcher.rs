@@ -9,8 +9,7 @@ use crate::models::WallpaperItem;
 /// 上游默认清单地址（必应每日壁纸归档生成的扁平 JSON）。
 pub const DEFAULT_CATALOG_URL: &str = "https://bing.wdbyte.com/images.json";
 const BING_CN_ORIGIN: &str = "https://cn.bing.com";
-const BING_CN_FEED: &str =
-    "https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN";
+const BING_CN_FEED: &str = "https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=zh-CN";
 
 /// 清单格式。`ArchiveIndex` 为 niumoo/bing-wallpaper 仓库的归档索引（Markdown 表格），
 /// 目前仅占位，待第二步接入。
@@ -222,7 +221,11 @@ pub fn parse_archive_index(text: &str, base_url: &str) -> Result<Vec<WallpaperIt
 fn split_desc(desc: &str) -> (String, String) {
     match desc.rfind("(©") {
         Some(index) => (
-            desc[..index].trim().trim_end_matches(['，', ',']).trim().to_string(),
+            desc[..index]
+                .trim()
+                .trim_end_matches(['，', ','])
+                .trim()
+                .to_string(),
             desc[index + 1..]
                 .trim_end_matches(|ch: char| ch == ')' || ch.is_whitespace())
                 .trim()
@@ -245,12 +248,16 @@ pub async fn ensure_image_cached(
     tokio::fs::create_dir_all(&images_dir).await?;
 
     let path = images_dir.join(format!("{}.jpg", item.date));
-    if tokio::fs::metadata(&path)
-        .await
-        .map(|meta| meta.len() > 1024)
-        .unwrap_or(false)
-    {
-        return Ok(path);
+    if item.date.len() != 10 || !item.date.bytes().all(|c| c.is_ascii_digit() || c == b'-') {
+        return Err(AppError::Other("壁纸日期无效".into()));
+    }
+    // A preview and the background job can request the same image concurrently.
+    static DOWNLOAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = DOWNLOAD.lock().await;
+    if let Ok(bytes) = tokio::fs::read(&path).await {
+        if valid_image(bytes).await.is_some() {
+            return Ok(path);
+        }
     }
 
     let mut errors: Vec<String> = Vec::new();
@@ -258,7 +265,13 @@ pub async fn ensure_image_cached(
     for url in candidates {
         match download(client, url).await {
             Ok(bytes) => {
-                tokio::fs::write(&path, &bytes).await?;
+                let Some(bytes) = valid_image(bytes).await else {
+                    errors.push("图片数据不完整".into());
+                    continue;
+                };
+                let staging = path.with_extension("part");
+                tokio::fs::write(&staging, &bytes).await?;
+                tokio::fs::rename(staging, &path).await?;
                 return Ok(path);
             }
             Err(err) => errors.push(format!("{url} -> {err}")),
@@ -269,6 +282,25 @@ pub async fn ensure_image_cached(
         "图片下载失败：{}",
         errors.join("；")
     )))
+}
+
+async fn valid_image(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        image::load_from_memory(&bytes).ok().map(|_| bytes)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tokio::test]
+async fn corrupt_image_is_not_a_cache_hit() {
+    assert!(valid_image(vec![0; 2048]).await.is_none());
+    assert!(
+        valid_image(include_bytes!("../icons/logo-default.png").to_vec())
+            .await
+            .is_some()
+    );
 }
 
 async fn download(client: &Client, url: &str) -> Result<Vec<u8>, AppError> {
@@ -284,8 +316,7 @@ pub fn mock_items() -> Vec<WallpaperItem> {
             date: "2026-12-10".to_string(),
             title: "黎明时分的黇鹿，柴郡，英格兰".to_string(),
             copyright: "© Ben Hall/Nature Picture Library".to_string(),
-            url: "https://cn.bing.com/th?id=OHR.CheshireDeer_ZH-CN4262413621_UHD.jpg"
-                .to_string(),
+            url: "https://cn.bing.com/th?id=OHR.CheshireDeer_ZH-CN4262413621_UHD.jpg".to_string(),
             hd_url: None,
             region: Some("zh-cn".to_string()),
             local_path: None,
@@ -331,7 +362,8 @@ mod tests {
 
     #[test]
     fn splits_title_and_copyright() {
-        let (title, copyright) = split_desc("河马妈妈和宝宝，博茨瓦纳 (© jacobeukman/Getty Images)");
+        let (title, copyright) =
+            split_desc("河马妈妈和宝宝，博茨瓦纳 (© jacobeukman/Getty Images)");
         assert_eq!(title, "河马妈妈和宝宝，博茨瓦纳");
         assert_eq!(copyright, "© jacobeukman/Getty Images");
     }

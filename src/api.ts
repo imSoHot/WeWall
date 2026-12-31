@@ -11,8 +11,17 @@ async function call<T>(command: string, args: Record<string, unknown> = {}): Pro
   return invoke<T>(command, args);
 }
 
-export function getWallpapers(refresh = false, limit?: number, builtinDark?: boolean): Promise<WallpaperItem[]> {
-  return call<WallpaperItem[]>("get_wallpapers", { refresh, limit: limit ?? null, builtinDark: builtinDark ?? null });
+export async function openSettings() {
+  if (isTauriRuntime()) return invoke<void>("open_settings");
+  window.open("?window=settings", "wewall-settings", "width=460,height=540");
+}
+
+export function lockLogoPosition() {
+  return call<[number, number]>("lock_logo_position");
+}
+
+export function getWallpapers(refresh = false, limit?: number, lockPreview?: boolean): Promise<WallpaperItem[]> {
+  return call<WallpaperItem[]>("get_wallpapers", { refresh, limit: limit ?? null, lockPreview: lockPreview ?? null });
 }
 
 export function saveAndApplyWallpaper(options: ApplyOptions): Promise<ApplyResult> {

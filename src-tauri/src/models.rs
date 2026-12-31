@@ -87,7 +87,13 @@ mod tests {
 
     #[test]
     fn saved_logo_width_maps_to_nearest_preset() {
-        for (previous, preset) in [(0.05, 0.20), (0.20, 0.20), (0.31, 0.30), (0.40, 0.40), (0.80, 0.40)] {
+        for (previous, preset) in [
+            (0.05, 0.20),
+            (0.20, 0.20),
+            (0.31, 0.30),
+            (0.40, 0.40),
+            (0.80, 0.40),
+        ] {
             let mut stored = serde_json::to_value(LogoConfig::default()).unwrap();
             stored["width_ratio"] = serde_json::json!(previous);
             let logo: LogoConfig = serde_json::from_value(stored).unwrap();
@@ -106,7 +112,10 @@ mod tests {
                 ..default.clone()
             };
             assert!(logo.migrate_legacy_default());
-            assert_eq!((logo.x_ratio, logo.y_ratio), (default.x_ratio, default.y_ratio));
+            assert_eq!(
+                (logo.x_ratio, logo.y_ratio),
+                (default.x_ratio, default.y_ratio)
+            );
             // 已是新默认值时不重复迁移
             assert!(!logo.migrate_legacy_default());
         }
@@ -156,6 +165,8 @@ pub struct AppSettings {
     // 旧配置里显式写 false 时仍按 false 处理，只有字段缺失才走 default_true。
     #[serde(default = "default_true")]
     pub sync_lock_screen: bool,
+    #[serde(default)]
+    pub lock_only: bool,
     #[serde(default = "default_true")]
     pub auto_start: bool,
     #[serde(default = "default_true")]
@@ -185,7 +196,17 @@ pub fn default_catalog_url() -> String {
     "https://bing.wdbyte.com/images.json".to_string()
 }
 
-pub const BUILTIN_WALLPAPER: &str = "builtin:system";
+pub const CURRENT_DESKTOP: &str = "desktop:current";
+
+impl AppSettings {
+    pub fn migrate_source(&mut self) -> bool {
+        if self.local_wallpaper.as_deref() != Some("builtin:system") {
+            return false;
+        }
+        self.local_wallpaper = Some(CURRENT_DESKTOP.into());
+        true
+    }
+}
 
 pub fn default_theme() -> String {
     "system".to_string()
@@ -196,10 +217,11 @@ impl Default for AppSettings {
         Self {
             logo: LogoConfig::default(),
             sync_lock_screen: true,
+            lock_only: false,
             auto_start: true,
             auto_update: true,
             catalog_url: default_catalog_url(),
-            local_wallpaper: Some(BUILTIN_WALLPAPER.to_string()),
+            local_wallpaper: Some(CURRENT_DESKTOP.to_string()),
             last_auto_lock_wallpaper_date: None,
             theme: default_theme(),
             last_applied_date: None,

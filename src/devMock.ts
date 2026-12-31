@@ -70,6 +70,7 @@ const DEMO_LOGO_URL = `data:image/svg+xml;base64,${window.btoa(DEMO_LOGO_SVG)}`;
 
 const MOCK_SETTINGS: AppSettings = {
   logo: { ...DEFAULT_LOGO, logo_path: "demo" },
+  local_wallpaper: "desktop:current",
   sync_lock_screen: true,
   auto_start: true,
   auto_update: true,
@@ -111,14 +112,17 @@ const MOCK_APPLY_RESULT: ApplyResult = {
 
 export function mockInvoke(command: string, args: Record<string, unknown>): unknown {
   switch (command) {
+    case "lock_logo_position": return [0.5, 0.84];
     case "get_wallpapers": {
+      if (args.lockPreview) return [MOCK_ITEMS[0]];
+      if (loadMockSettings().local_wallpaper) return [{ ...MOCK_ITEMS[1], title: "当前桌面", local_path: "demo.jpg" }];
       const limit = args.limit;
       return typeof limit === "number" ? MOCK_ITEMS.slice(0, limit) : MOCK_ITEMS;
     }
     case "load_settings":
       return loadMockSettings();
     case "save_settings":
-      saveMockSettings(args.settings);
+      saveMockSettings({ ...loadMockSettings(), ...args.settings as AppSettings });
       return undefined;
     case "get_auto_start":
       return false;

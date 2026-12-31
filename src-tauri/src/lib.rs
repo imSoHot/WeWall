@@ -1,5 +1,6 @@
 mod autostart;
 mod cleanup;
+mod desktop;
 mod commands;
 mod compositor;
 mod error;
@@ -12,6 +13,31 @@ mod windows_policy;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
+
+#[tauri::command]
+async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
+    // Serialize tray and toolbar requests without blocking the Windows event loop.
+    static OPEN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = OPEN.lock().await;
+    let window = match app.get_webview_window("settings") {
+        Some(window) => window,
+        None => tauri::WebviewWindowBuilder::new(
+            &app,
+            "settings",
+            tauri::WebviewUrl::App("index.html?window=settings".into()),
+        )
+        .title("Welleast Wallpaper · 设置")
+        .inner_size(460.0, 540.0)
+        .min_inner_size(420.0, 480.0)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|err| err.to_string())?,
+    };
+    window.unminimize().map_err(|err| err.to_string())?;
+    window.show().map_err(|err| err.to_string())?;
+    window.set_focus().map_err(|err| err.to_string())
+}
 
 pub fn run() {
     #[cfg(windows)]
@@ -29,7 +55,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            open_settings,
             commands::get_wallpapers,
+            commands::lock_logo_position,
             commands::set_local_wallpaper,
             commands::save_and_apply_wallpaper,
             commands::quick_switch_now,
@@ -78,7 +106,19 @@ pub fn run() {
     app.run(|_, _| {});
 }
 
-/// 启动 20 秒后首次检查。内置图源定期检测系统主题，其他图源每 4 小时重试。
+fn retry_due(changed: bool, elapsed: std::time::Duration) -> bool {
+    changed || elapsed >= std::time::Duration::from_secs(30 * 60)
+}
+
+#[test]
+fn retry_interval_and_day_change() {
+    use std::time::Duration;
+    assert!(!retry_due(false, Duration::from_secs(1799)));
+    assert!(retry_due(false, Duration::from_secs(1800)));
+    assert!(retry_due(true, Duration::ZERO));
+}
+
+/// 启动后检查，失败时每 30 分钟重试，跨日重新检查。
 fn spawn_auto_update(app: tauri::AppHandle) {
     use std::time::{Duration, Instant};
 
@@ -87,14 +127,13 @@ fn spawn_auto_update(app: tauri::AppHandle) {
         let mut last_check = None;
         loop {
             let settings = app.state::<settings::AppState>().settings();
-            let source = (settings.local_wallpaper, settings.catalog_url);
-            let builtin = source.0.as_deref() == Some(models::BUILTIN_WALLPAPER);
+            let source = (settings::today_string(), settings.catalog_url);
             let due = last_check.as_ref().map_or(true, |(previous, checked): &(_, Instant)| {
-                previous != &source || checked.elapsed() >= Duration::from_secs(4 * 60 * 60)
+                retry_due(previous != &source, checked.elapsed())
             });
             if !settings.auto_update {
                 last_check = None;
-            } else if builtin || due {
+            } else if due {
                 last_check = Some((source, Instant::now()));
                 match commands::auto_update_once(&app).await {
                     Ok(Some(result)) => {
@@ -109,7 +148,7 @@ fn spawn_auto_update(app: tauri::AppHandle) {
     });
 }
 
-/// 系统托盘：打开主界面 / 设置 / 立即切换壁纸 / 退出。
+/// 系统托盘：打开主界面 / 设置 / 立即更新锁屏 / 退出。
 fn build_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let show = MenuItem::with_id(app, "show", "打开主界面", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "设置", true, None::<&str>)?;
@@ -134,27 +173,12 @@ fn build_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             "settings" => {
-                // 打开独立的设置窗口（可调节参数单独成窗）；已存在时仅唤起
-                if let Some(window) = app.get_webview_window("settings") {
-                    let _ = window.unminimize();
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                } else {
-                    let result = tauri::WebviewWindowBuilder::new(
-                        app,
-                        "settings",
-                        tauri::WebviewUrl::App("index.html?window=settings".into()),
-                    )
-                    .title("Welleast Wallpaper · 设置")
-                    .inner_size(460.0, 540.0)
-                    .min_inner_size(420.0, 480.0)
-                    .resizable(true)
-                    .center()
-                    .build();
-                    if let Err(err) = result {
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(err) = open_settings(handle).await {
                         eprintln!("打开设置窗口失败：{err}");
                     }
-                }
+                });
             }
             "switch" => {
                 let handle = app.clone();

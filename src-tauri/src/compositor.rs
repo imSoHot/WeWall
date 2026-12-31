@@ -19,7 +19,7 @@ pub struct ComposeResult {
 /// - `width_ratio` 是 LOGO 宽度占画布宽度的比例；
 /// - 越界时按 LOGO 可见像素范围夹紧到画布内（透明留白允许超出画布），避免水印主体被裁切。
 pub fn compose(source: &Path, output: &Path, logo: &LogoConfig, screen: Option<(u32, u32)>) -> Result<ComposeResult, AppError> {
-    let mut base = image::open(source)?;
+    let mut base = image::ImageReader::open(source)?.with_guessed_format()?.decode()?;
     if let Some((width, height)) = screen {
         let source_width = u64::from(base.width());
         let source_height = u64::from(base.height());
